@@ -1,0 +1,2032 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cosmic Intruder: The 3I/ATLAS Enigma</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Courier New', monospace;
+        }
+        
+        body {
+            overflow: hidden;
+            background: #000;
+            color: #0ff;
+            position: relative;
+        }
+        
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        .ui-overlay > * {
+            pointer-events: auto;
+        }
+        
+        /* Header Section */
+        .header {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 15;
+        }
+        
+        .title {
+            font-size: 2rem;
+            text-shadow: 0 0 10px #0ff, 0 0 20px #0ff;
+            animation: pulse 2s infinite alternate;
+            margin-bottom: 5px;
+        }
+        
+        .subtitle {
+            font-size: 0.9rem;
+            max-width: 500px;
+            opacity: 0.8;
+        }
+        
+        /* Countdown Timer */
+        .countdown {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            font-size: 0.9rem;
+            text-align: right;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 8px 12px;
+            border-radius: 5px;
+            border: 1px solid #f0f;
+            color: #f0f;
+            text-shadow: 0 0 5px #f0f;
+            z-index: 15;
+        }
+        
+        .countdown.warning {
+            animation: blink 1s infinite;
+            border-color: #f00;
+            color: #f00;
+            text-shadow: 0 0 5px #f00;
+        }
+        
+        /* Evidence Panel */
+        .evidence-panel {
+            position: absolute;
+            top: 80px;
+            right: 20px;
+            width: 280px;
+            background: rgba(0, 20, 40, 0.8);
+            border: 1px solid #0ff;
+            border-radius: 8px;
+            padding: 15px;
+            max-height: 60vh;
+            overflow-y: auto;
+            transform: translateX(320px);
+            transition: transform 0.3s ease;
+            z-index: 15;
+        }
+        
+        .evidence-panel.active {
+            transform: translateX(0);
+        }
+        
+        .evidence-panel h3 {
+            margin-bottom: 15px;
+            text-align: center;
+            color: #f0f;
+            font-size: 1rem;
+        }
+        
+        .evidence-item {
+            margin-bottom: 12px;
+            padding: 10px;
+            background: rgba(0, 50, 100, 0.3);
+            border-left: 3px solid #0ff;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border-radius: 4px;
+        }
+        
+        .evidence-item:hover {
+            background: rgba(0, 100, 200, 0.3);
+            transform: translateX(-5px);
+        }
+        
+        .evidence-item strong {
+            display: block;
+            margin-bottom: 5px;
+            color: #0ff;
+            font-size: 0.9rem;
+        }
+        
+        .evidence-item div {
+            font-size: 0.8rem;
+            opacity: 0.9;
+        }
+        
+        /* Controls */
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            z-index: 15;
+        }
+        
+        .control-btn {
+            background: rgba(0, 50, 100, 0.5);
+            border: 1px solid #0ff;
+            color: #0ff;
+            padding: 8px 12px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 0.8rem;
+            white-space: nowrap;
+        }
+        
+        .control-btn:hover {
+            background: rgba(0, 100, 200, 0.7);
+            transform: scale(1.05);
+        }
+        
+        /* Timeline */
+        .timeline {
+            position: absolute;
+            bottom: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%;
+            max-width: 800px;
+            height: 40px;
+            background: rgba(0, 20, 40, 0.8);
+            border: 1px solid #0ff;
+            border-radius: 8px;
+            padding: 0 15px;
+            display: flex;
+            align-items: center;
+            z-index: 15;
+        }
+        
+        .timeline-track {
+            position: relative;
+            width: 100%;
+            height: 4px;
+            background: rgba(0, 255, 255, 0.3);
+            border-radius: 2px;
+        }
+        
+        .timeline-progress {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            background: #0ff;
+            border-radius: 2px;
+            width: 0%;
+            transition: width 0.5s ease;
+        }
+        
+        .timeline-point {
+            position: absolute;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 12px;
+            height: 12px;
+            background: #f0f;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            z-index: 2;
+        }
+        
+        .timeline-point:hover {
+            transform: translate(-50%, -50%) scale(1.5);
+            box-shadow: 0 0 10px #f0f;
+        }
+        
+        .timeline-point.active {
+            background: #0ff;
+            box-shadow: 0 0 10px #0ff;
+        }
+        
+        .timeline-label {
+            position: absolute;
+            bottom: -20px;
+            transform: translateX(-50%);
+            font-size: 0.7rem;
+            white-space: nowrap;
+            opacity: 0.8;
+        }
+        
+        /* Modal Panels */
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+        
+        .modal.active {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .modal-content {
+            background: rgba(0, 20, 40, 0.95);
+            border: 2px solid #0ff;
+            border-radius: 10px;
+            padding: 25px;
+            max-width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+            position: relative;
+            transform: scale(0.9);
+            transition: transform 0.3s ease;
+        }
+        
+        .modal.active .modal-content {
+            transform: scale(1);
+        }
+        
+        .modal-title {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            text-align: center;
+            color: #0ff;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(255, 0, 0, 0.5);
+            border: 1px solid #f00;
+            color: #fff;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            font-size: 1.2rem;
+            transition: all 0.3s ease;
+        }
+        
+        .close-btn:hover {
+            background: rgba(255, 0, 0, 0.7);
+            transform: scale(1.1);
+        }
+        
+        /* Detail Panel Content */
+        .detail-content {
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+        
+        .detail-content h3 {
+            color: #f0f;
+            margin-top: 15px;
+            margin-bottom: 10px;
+            font-size: 1.1rem;
+        }
+        
+        .detail-content h3:first-child {
+            margin-top: 0;
+        }
+        
+        .detail-content p {
+            margin-bottom: 12px;
+        }
+        
+        .detail-content ul {
+            margin-left: 20px;
+            margin-bottom: 12px;
+        }
+        
+        .detail-content li {
+            margin-bottom: 6px;
+        }
+        
+        .detail-links {
+            margin-top: 20px;
+            padding-top: 15px;
+            border-top: 1px solid #0ff;
+        }
+        
+        .detail-links h3 {
+            margin-bottom: 12px;
+        }
+        
+        .detail-links a {
+            color: #0ff;
+            text-decoration: none;
+            display: block;
+            margin-bottom: 8px;
+            padding: 5px 10px;
+            background: rgba(0, 50, 100, 0.3);
+            border-radius: 4px;
+            transition: all 0.3s ease;
+        }
+        
+        .detail-links a:hover {
+            background: rgba(0, 100, 200, 0.5);
+            transform: translateX(5px);
+        }
+        
+        /* Hypothesis Options */
+        .hypothesis-options {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+            gap: 15px;
+        }
+        
+        .hypothesis-btn {
+            background: rgba(100, 0, 100, 0.5);
+            border: 1px solid #f0f;
+            color: #f0f;
+            padding: 10px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 0.9rem;
+            flex: 1;
+            text-align: center;
+        }
+        
+        .hypothesis-btn:hover {
+            background: rgba(150, 0, 150, 0.7);
+            transform: scale(1.05);
+        }
+        
+        /* Info Tooltip */
+        .info-tooltip {
+            position: absolute;
+            background: rgba(0, 20, 40, 0.95);
+            border: 1px solid #0ff;
+            border-radius: 5px;
+            padding: 12px;
+            max-width: 300px;
+            display: none;
+            z-index: 50;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
+        }
+        
+        .info-tooltip.active {
+            display: block;
+        }
+        
+        .info-tooltip h4 {
+            color: #0ff;
+            margin-bottom: 8px;
+            font-size: 1rem;
+        }
+        
+        .info-tooltip p {
+            font-size: 0.8rem;
+            line-height: 1.4;
+        }
+        
+        /* Loading Screen */
+        .loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+        }
+        
+        .loading-text {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+        }
+        
+        .loading-spinner {
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(0, 255, 255, 0.3);
+            border-top-color: #0ff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        /* Start Screen */
+        .start-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 300;
+        }
+        
+        .start-title {
+            font-size: 3rem;
+            margin-bottom: 20px;
+            text-align: center;
+            background: linear-gradient(45deg, #0ff, #f0f);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: none;
+        }
+        
+        .start-subtitle {
+            font-size: 1.2rem;
+            margin-bottom: 40px;
+            text-align: center;
+            max-width: 600px;
+            opacity: 0.8;
+        }
+        
+        .start-btn {
+            background: linear-gradient(45deg, rgba(0, 100, 200, 0.7), rgba(0, 150, 255, 0.7));
+            border: 2px solid #0ff;
+            color: #0ff;
+            padding: 15px 40px;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 1.2rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
+        }
+        
+        .start-btn:hover {
+            background: linear-gradient(45deg, rgba(0, 150, 255, 0.8), rgba(0, 200, 255, 0.8));
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.5);
+        }
+        
+        /* Audio Visualizer */
+        .audio-visualizer {
+            position: absolute;
+            bottom: 140px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 300px;
+            height: 60px;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            gap: 3px;
+            z-index: 15;
+            opacity: 0.7;
+        }
+        
+        .visualizer-bar {
+            width: 4px;
+            background: linear-gradient(to top, #0ff, #f0f);
+            border-radius: 2px;
+            transition: height 0.1s ease;
+        }
+        
+        /* Animations */
+        @keyframes pulse {
+            0% { opacity: 0.7; }
+            100% { opacity: 1; }
+        }
+        
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .title {
+                font-size: 1.5rem;
+            }
+            
+            .subtitle {
+                font-size: 0.8rem;
+            }
+            
+            .countdown {
+                font-size: 0.8rem;
+                padding: 6px 10px;
+            }
+            
+            .evidence-panel {
+                width: 250px;
+                top: 70px;
+                right: 10px;
+                max-height: 50vh;
+            }
+            
+            .controls {
+                flex-wrap: wrap;
+                max-width: 90%;
+            }
+            
+            .control-btn {
+                font-size: 0.7rem;
+                padding: 6px 10px;
+            }
+            
+            .timeline {
+                height: 35px;
+                bottom: 70px;
+            }
+            
+            .timeline-label {
+                font-size: 0.6rem;
+                bottom: -18px;
+            }
+            
+            .modal-content {
+                padding: 20px;
+                max-width: 95%;
+            }
+            
+            .modal-title {
+                font-size: 1.3rem;
+            }
+            
+            .hypothesis-options {
+                flex-direction: column;
+            }
+            
+            .audio-visualizer {
+                width: 200px;
+                height: 40px;
+            }
+            
+            .start-title {
+                font-size: 2rem;
+            }
+            
+            .start-subtitle {
+                font-size: 1rem;
+            }
+            
+            .start-btn {
+                padding: 12px 30px;
+                font-size: 1rem;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .title {
+                font-size: 1.2rem;
+            }
+            
+            .subtitle {
+                font-size: 0.7rem;
+            }
+            
+            .countdown {
+                font-size: 0.7rem;
+                padding: 5px 8px;
+            }
+            
+            .evidence-panel {
+                width: 200px;
+                top: 60px;
+                right: 5px;
+            }
+            
+            .evidence-item {
+                padding: 8px;
+            }
+            
+            .evidence-item strong {
+                font-size: 0.8rem;
+            }
+            
+            .controls {
+                gap: 5px;
+            }
+            
+            .timeline-point {
+                width: 10px;
+                height: 10px;
+            }
+            
+            .audio-visualizer {
+                width: 150px;
+                height: 30px;
+            }
+            
+            .start-title {
+                font-size: 1.5rem;
+            }
+            
+            .start-subtitle {
+                font-size: 0.9rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div class="ui-overlay">
+        <div class="header">
+            <div class="title">COSMIC INTRUDER</div>
+            <div class="subtitle">The 3I/ATLAS Enigma: An interstellar object of unknown origin</div>
+        </div>
+        
+        <div class="countdown" id="countdown">
+            POTENTIAL EARTH INTERCEPT: <span id="days">150</span> DAYS REMAINING
+        </div>
+        
+        <div class="evidence-panel" id="evidence-panel">
+            <h3>EVIDENCE MATRIX</h3>
+            <div class="evidence-item" data-evidence="discovery">
+                <strong>Discovery</strong>
+                <div>Discovered on 1 July 2025 by ATLAS survey in Chile</div>
+            </div>
+            <div class="evidence-item" data-evidence="orbit">
+                <strong>Orbital Characteristics</strong>
+                <div>Hyperbolic trajectory with eccentricity of 6.141</div>
+            </div>
+            <div class="evidence-item" data-evidence="physical">
+                <strong>Physical Properties</strong>
+                <div>Diameter between 0.8-11 km, rotation period ~16 hours</div>
+            </div>
+            <div class="evidence-item" data-evidence="composition">
+                <strong>Composition</strong>
+                <div>Water ice and silicate minerals detected in coma</div>
+            </div>
+            <div class="evidence-item" data-evidence="activity">
+                <strong>Cometary Activity</strong>
+                <div>Active comet with coma and tail, ejecting dust at 0.3-4.2 kg/s</div>
+            </div>
+            <div class="evidence-item" data-evidence="approaches">
+                <strong>Close Approaches</strong>
+                <div>Mars (0.19 AU), Venus (0.65 AU), Jupiter (0.36 AU)</div>
+            </div>
+            <div class="evidence-item" data-evidence="origin">
+                <strong>Origin</strong>
+                <div>From Milky Way's thick disk, 7-14 billion years old</div>
+            </div>
+            <div class="evidence-item" data-evidence="controversy">
+                <strong>Alien Tech Controversy</strong>
+                <div>Speculation about artificial origin vs. natural comet</div>
+            </div>
+        </div>
+        
+        <div class="timeline">
+            <div class="timeline-track">
+                <div class="timeline-progress" id="timeline-progress"></div>
+                <div class="timeline-point" style="left: 5%;" data-date="2025-05-21" data-event="Precovery observation">
+                    <div class="timeline-label">May 21</div>
+                </div>
+                <div class="timeline-point" style="left: 15%;" data-date="2025-07-01" data-event="Discovery">
+                    <div class="timeline-label">Jul 1</div>
+                </div>
+                <div class="timeline-point" style="left: 35%;" data-date="2025-10-03" data-event="Mars approach">
+                    <div class="timeline-label">Oct 3</div>
+                </div>
+                <div class="timeline-point active" style="left: 50%;" data-date="2025-10-29" data-event="Perihelion">
+                    <div class="timeline-label">Oct 29</div>
+                </div>
+                <div class="timeline-point" style="left: 65%;" data-date="2025-11-03" data-event="Venus approach">
+                    <div class="timeline-label">Nov 3</div>
+                </div>
+                <div class="timeline-point" style="left: 80%;" data-date="2025-12-19" data-event="Earth approach">
+                    <div class="timeline-label">Dec 19</div>
+                </div>
+                <div class="timeline-point" style="left: 95%;" data-date="2026-03-16" data-event="Jupiter approach">
+                    <div class="timeline-label">Mar 16</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="audio-visualizer" id="audio-visualizer">
+            <!-- Visualizer bars will be added dynamically -->
+        </div>
+        
+        <div class="controls">
+            <button class="control-btn" id="toggle-evidence">TOGGLE EVIDENCE</button>
+            <button class="control-btn" id="toggle-audio">AUDIO: ON</button>
+            <button class="control-btn" id="hypothesis-btn">HYPOTHESES</button>
+            <button class="control-btn" id="detail-btn">DETAILS</button>
+            <button class="control-btn" id="reset-view">RESET VIEW</button>
+        </div>
+    </div>
+    
+    <div class="modal" id="hypothesis-modal">
+        <div class="modal-content">
+            <div class="close-btn" data-close="hypothesis-modal">×</div>
+            <div class="modal-title">WHAT IS 3I/ATLAS?</div>
+            <p>Scientists debate whether this interstellar visitor is a natural phenomenon or something more extraordinary...</p>
+            <div class="hypothesis-options">
+                <button class="hypothesis-btn" id="natural-btn">NATURAL PHENOMENON</button>
+                <button class="hypothesis-btn" id="alien-btn">ALIEN TECHNOLOGY</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="modal" id="detail-modal">
+        <div class="modal-content">
+            <div class="close-btn" data-close="detail-modal">×</div>
+            <div class="modal-title">3I/ATLAS: Detailed Information</div>
+            <div class="detail-content" id="detail-content">
+                <!-- Content will be dynamically loaded -->
+            </div>
+        </div>
+    </div>
+    
+    <div class="info-tooltip" id="tooltip"></div>
+    
+    <div class="loading" id="loading">
+        <div class="loading-text">INITIALIZING COSMIC SIMULATION</div>
+        <div class="loading-spinner"></div>
+    </div>
+    
+    <div class="start-screen" id="start-screen">
+        <div class="start-title">COSMIC INTRUDER</div>
+        <div class="start-subtitle">The 3I/ATLAS Enigma: An Interactive Experience</div>
+        <button class="start-btn" id="start-btn">ENTER THE COSMOS</button>
+    </div>
+
+    <script>
+        // Global variables
+        let scene, camera, renderer, controls;
+        let sun, earth, venus, mars, jupiter, atlasObject;
+        let atlasOrbit;
+        let audioEnabled = true;
+        let daysRemaining = 150;
+        let evidenceVisible = false;
+        let raycaster, mouse;
+        let audioStarted = false;
+        let animationId;
+        
+        // Audio variables
+        let tamburaDrone, moogPad, piano, fluteSynth, reverb, delay, filter;
+        let chordProgression = ['Am', 'G', 'F', 'Em'];
+        let currentChordIndex = 0;
+        let visualizerBars = [];
+        
+        // Detailed information about 3I/ATLAS
+        const atlasInfo = {
+            discovery: {
+                title: "Discovery of 3I/ATLAS",
+                content: `
+                    <h3>Discovery Details</h3>
+                    <p>3I/ATLAS was discovered on 1 July 2025 by the NASA-funded ATLAS survey telescope at Río Hurtado, Chile (observatory code W68). At apparent magnitude 18, the newly discovered object was entering the inner Solar System at a speed of 61 km/s relative to the Sun.</p>
+                    
+                    <h3>Initial Observations</h3>
+                    <p>When discovered, 3I/ATLAS was located 3.50 AU from Earth and 4.51 AU from the Sun, moving along the border of the constellations Serpens Cauda and Sagittarius, near the galactic plane. It was given the temporary designation 'A11pl3Z' before being confirmed as an interstellar object.</p>
+                    
+                    <h3>Precovery Observations</h3>
+                    <p>After discovery, astronomers found earlier observations of 3I/ATLAS from:
+                    <ul>
+                        <li>Zwicky Transient Facility (ZTF) from 28-29 June 2025</li>
+                        <li>ZTF observations from 14-21 June 2025</li>
+                        <li>ATLAS observations from 25-29 June 2025</li>
+                        <li>Earliest precovery from 21 May 2025 at Weizmann Astrophysical Observatory</li>
+                    </ul>
+                    </p>
+                    
+                    <h3>Confirmation</h3>
+                    <p>On 2 July 2025, the MPC announced the discovery of 3I/ATLAS and gave it the interstellar object designation "3I", signifying it being the third interstellar object confirmed. The MPC also gave 3I/ATLAS the non-periodic comet designation C/2025 N1 (ATLAS).</p>
+                `,
+                links: [
+                    { text: "NASA Discovery Announcement", url: "https://www.nasa.gov/comet-3i-atlas" },
+                    { text: "Minor Planet Electronic Circular", url: "https://minorplanetcenter.net/iau/lists/NumberedMPs.html" },
+                    { text: "ATLAS Survey Website", url: "https://fallingstar.com/atlas/" }
+                ]
+            },
+            orbit: {
+                title: "Orbital Characteristics",
+                content: `
+                    <h3>Hyperbolic Trajectory</h3>
+                    <p>3I/ATLAS follows an extremely hyperbolic trajectory past the Sun with an orbital eccentricity of 6.141±0.002. This extremely high eccentricity makes the trajectory of 3I/ATLAS appear relatively straight, rather than curved.</p>
+                    
+                    <h3>Speed and Velocity</h3>
+                    <p>When 3I/ATLAS entered the Solar System, it was moving at a speed of 58 km/s relative to the Sun—this speed is the comet's hyperbolic excess velocity (v∞). At perihelion, the comet will be moving at its maximum speed of 68 km/s with respect to the Sun.</p>
+                    
+                    <h3>Orbital Parameters</h3>
+                    <ul>
+                        <li><strong>Perihelion distance:</strong> 1.3566±0.0003 AU</li>
+                        <li><strong>Semi-major axis:</strong> -0.26388±0.00005 AU</li>
+                        <li><strong>Eccentricity:</strong> 6.141±0.002</li>
+                        <li><strong>Inclination:</strong> 175.11±0.0002° (retrograde and inclined 5°)</li>
+                        <li><strong>Longitude of ascending node:</strong> 322.16±0.003°</li>
+                        <li><strong>Argument of periapsis:</strong> 128.01±0.003°</li>
+                        <li><strong>Next perihelion:</strong> 29 October 2025 at 11:41 ± 00:04 UT</li>
+                    </ul>
+                    
+                    <h3>Closest Approaches</h3>
+                    <ul>
+                        <li><strong>Mars:</strong> 3 October 2025 at 0.1938 ± 0.0006 AU (28.992 ± 0.090 million km)</li>
+                        <li><strong>Sun:</strong> 29 October 2025 at 1.357 ± 0.001 AU (203.00 ± 0.15 million km)</li>
+                        <li><strong>Venus:</strong> 3 November 2025 at 0.650 ± 0.001 AU (97.24 ± 0.15 million km)</li>
+                        <li><strong>Earth:</strong> 19 December 2025 at 1.798 ± 0.002 AU (268.98 ± 0.30 million km)</li>
+                        <li><strong>Jupiter:</strong> 16 March 2026 at 0.358 ± 0.003 AU (53.56 ± 0.45 million km)</li>
+                    </ul>
+                `,
+                links: [
+                    { text: "JPL Small-Body Database", url: "https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=3I" },
+                    { text: "Interactive Orbit Animation", url: "https://davidrankin.net/3I_ATLAS_orbit.html" },
+                    { text: "Orbital Mechanics Explained", url: "https://solarsystem.nasa.gov/missions/profile/?m=3I-ATLAS" }
+                ]
+            },
+            physical: {
+                title: "Physical Properties",
+                content: `
+                    <h3>Size Estimates</h3>
+                    <p>The size of 3I/ATLAS's nucleus is uncertain because it is an active comet surrounded by a coma. Estimates for the nucleus diameter range from 0.8 to 11 km, though a diameter toward the lower end of the range is more likely.</p>
+                    
+                    <h3>Rotation Period</h3>
+                    <p>Studies have measured the rotation period of 3I/ATLAS's nucleus to be approximately 16.16±0.01 hours. The brightness variations of 3I/ATLAS decreased from 0.3 to 0.2 magnitudes throughout July 2025, which likely indicates that the nucleus became more obscured as it became more active.</p>
+                    
+                    <h3>Visual Appearance</h3>
+                    <p>3I/ATLAS appears distinctly fuzzier than stars in telescope images, which means that the solid body or nucleus is surrounded by a coma. The coma of 3I/ATLAS appears slightly elliptical and spans up to 26,400 by 24,700 km in diameter (about twice the diameter of Earth).</p>
+                    
+                    <h3>Observability</h3>
+                    <p>3I/ATLAS is a faint comet that is not expected to get brighter than about apparent magnitude 11.5 from Earth. Even at its peak brightness, the comet will not be visible to an observer on Earth using their naked eye or to an average observer with a pair of 50 mm binoculars.</p>
+                    
+                    <h3>Observation Timeline</h3>
+                    <ul>
+                        <li><strong>July-September 2025:</strong> Observable from Earth after sunset</li>
+                        <li><strong>October 2025:</strong> Approaches perihelion, becomes difficult to observe due to small solar elongation</li>
+                        <li><strong>November 2025:</strong> Visible again just before sunrise after perihelion</li>
+                        <li><strong>December 2025:</strong> Moves through constellations Virgo and Leo, dims below magnitude 12</li>
+                    </ul>
+                `,
+                links: [
+                    { text: "Physical Characteristics Study", url: "https://arxiv.org/abs/2507.05252" },
+                    { text: "Observing Guide", url: "https://theskylive.com/3i-atlas-info" },
+                    { text: "Hubble Space Telescope Images", url: "https://hubblesite.org/contents/media/images/2025/3I-ATLAS" }
+                ]
+            },
+            composition: {
+                title: "Composition",
+                content: `
+                    <h3>Spectral Analysis</h3>
+                    <p>In visible wavelengths, the spectrum of 3I/ATLAS appears featureless and resembles the spectra of D-type asteroids and active comets like 2I/Borisov, which suggests that the comet likely has a similar composition as these objects.</p>
+                    
+                    <h3>Detected Components</h3>
+                    <p>Optical and near-infrared spectroscopy by the Gemini South and NASA Infrared Telescope Facility revealed that 3I/ATLAS's coma is composed of water ice and silicate grains that are 10 μm in radius. This is significant because it confirms the presence of water ice, which is commonly found in comets.</p>
+                    
+                    <h3>Predicted Composition</h3>
+                    <p>Because the comet exhibits activity relatively far from the Sun, volatile ices such as carbon dioxide and carbon monoxide are expected to exist in 3I/ATLAS, although these substances have not been detected as gas emissions yet. Future observations by more sensitive instruments like the James Webb Space Telescope will be able to determine the composition of 3I/ATLAS more conclusively.</p>
+                    
+                    <h3>Color and Evolution</h3>
+                    <p>Multiple different telescopes showed that the comet's coma had a reddish color indicative of dust, similar to that of the previous interstellar comet 2I/Borisov. A study published in August 2025 reported that 3I/ATLAS's coma had become redder throughout July 2025, indicating an evolving surface or coma composition as a result of increasing cometary activity.</p>
+                    
+                    <h3>Upcoming Observations</h3>
+                    <p>The James Webb Space Telescope (JWST) is scheduled to observe 3I/ATLAS in August and December 2025, before and after the comet's perihelion. Infrared spectroscopy by the JWST will be able to detect certain compounds in 3I/ATLAS, such as water, carbon monoxide, carbon dioxide and ammonia.</p>
+                `,
+                links: [
+                    { text: "Spectroscopic Characterization", url: "https://arxiv.org/abs/2507.14916" },
+                    { text: "JWST Observation Plans", url: "https://www.stsci.edu/jwst/observing-programs/program-information?id=5094" },
+                    { text: "Compositional Analysis", url: "https://arxiv.org/abs/2507.05226" }
+                ]
+            },
+            activity: {
+                title: "Cometary Activity",
+                content: `
+                    <h3>Coma and Tail</h3>
+                    <p>3I/ATLAS is an active comet with a coma, a cloud of gas and icy dust ejected from the comet's outgassing surface. The Sun is responsible for the comet's activity because it heats up the comet's nucleus to sublimate its ice into gas, which ejects dust from the comet's surface and escapes into space.</p>
+                    
+                    <h3>Dust Ejection</h3>
+                    <p>Based on the size and brightness of 3I/ATLAS's coma in July 2025, it is estimated that the comet was ejecting 0.3–4.2 kg of dust per second at slow speeds of 0.01–1 m/s during that month. This dust ejection rate is similar to that of 2I/Borisov when it was approaching the Solar System, but it is lower than the typical rates for distant Jupiter-family comets.</p>
+                    
+                    <h3>Tail Characteristics</h3>
+                    <p>During July 2025, 3I/ATLAS appeared to have a short tail protruding westward in the sky—in a direction toward the Sun and toward the comet's direction of motion rather than away, making it an anti-tail. The sunward-facing tail of 3I/ATLAS resembles those of other distant comets and indicates that the comet is preferentially ejecting large, micron-sized dust particles at slow speeds.</p>
+                    
+                    <h3>Activity Evolution</h3>
+                    <p>Pre-discovery observations by the Vera C. Rubin Observatory showed that the diameter of 3I/ATLAS's coma had grown from 13,040 km on 21 June 2025 to 18,760 km on 2 July 2025. As 3I/ATLAS approaches the Sun and becomes more active, the size and density of its coma will continue to grow.</p>
+                    
+                    <h3>Remote Activity</h3>
+                    <p>Observations by NASA's Transiting Exoplanet Survey Satellite (TESS) show that 3I/ATLAS may have been exhibiting cometary activity as early as 7 May 2025 (two months before its discovery), when it was roughly 6.4 AU away from the Sun. This suggests that the comet's activity is likely caused by the sublimation of volatile ices other than water.</p>
+                `,
+                links: [
+                    { text: "Cometary Activity Study", url: "https://arxiv.org/abs/2507.05252" },
+                    { text: "TESS Observations", url: "https://arxiv.org/abs/2507.21967" },
+                    { text: "Dust Activity Analysis", url: "https://arxiv.org/abs/2508.00808" }
+                ]
+            },
+            approaches: {
+                title: "Close Approaches",
+                content: `
+                    <h3>Mars Encounter</h3>
+                    <p>On 3 October 2025, 3I/ATLAS will pass Mars at a distance of 0.1938 ± 0.0006 AU (28.992 ± 0.090 million km). This close approach may provide an opportunity for spacecraft orbiting Mars to observe the comet. The comet will reach an apparent magnitude of about 11 from Mars, which means Mars orbiters may be able to observe the comet near perihelion.</p>
+                    
+                    <h3>Venus Encounter</h3>
+                    <p>After perihelion, 3I/ATLAS will pass Venus at a distance of 0.650 ± 0.001 AU (97.24 ± 0.15 million km) on 3 November 2025. This encounter occurs when the comet is moving away from the Sun and becoming less active.</p>
+                    
+                    <h3>Earth Encounter</h3>
+                    <p>3I/ATLAS will pass Earth at a distance of 1.798 ± 0.002 AU (268.98 ± 0.30 million km) on 19 December 2025. At this distance, the comet poses no threat to Earth and will be too faint for naked-eye observation but may be visible with amateur telescopes.</p>
+                    
+                    <h3>Jupiter Encounter</h3>
+                    <p>The final significant encounter will be with Jupiter on 16 March 2026, at a distance of 0.358 ± 0.003 AU (53.56 ± 0.45 million km). The Juno spacecraft orbiting Jupiter may be able to observe 3I/ATLAS during this encounter, though it is unlikely that Juno could be redirected to the comet because the spacecraft is low on fuel and has issues with its engine.</p>
+                    
+                    <h3>Other Spacecraft Opportunities</h3>
+                    <p>Astrophysicist Marshall Eubanks has calculated that the Psyche spacecraft will pass about 0.4 AU of 3I/ATLAS, while the Jupiter Icy Moons Explorer (Juice) will pass within 0.33 AU of the comet. However, commanding these spacecraft to observe 3I/ATLAS will be difficult and could introduce risks to their primary missions.</p>
+                    
+                    <h3>Exploration Feasibility</h3>
+                    <p>Launching a space probe from Earth to perform a fly by of 3I/ATLAS is not feasible, as any post-discovery launch would require an extremely high delta-v at least 24 km/s, which is beyond the capability of any propulsion system available. A study found that it would be more feasible to visit 3I/ATLAS using a space probe launched from Mars, which would require substantially less delta-v (~5 km/s).</p>
+                `,
+                links: [
+                    { text: "Close Approach Calculations", url: "https://ssd.jpl.nasa.gov/horizons.cgi" },
+                    { text: "Spacecraft Feasibility Study", url: "https://arxiv.org/abs/2507.15755" },
+                    { text: "Mars Observation Opportunities", url: "https://arxiv.org/abs/2507.12213" }
+                ]
+            },
+            origin: {
+                title: "Origin and Age",
+                content: `
+                    <h3>Interstellar Origin</h3>
+                    <p>3I/ATLAS is recognized as an interstellar object because of its extremely hyperbolic path and very high speed relative to the Solar System. Tracing the path of 3I/ATLAS in the sky shows that the comet originated from interstellar space in the direction of the constellation Sagittarius, near the Milky Way's Galactic Center.</p>
+                    
+                    <h3>Galactic Trajectory</h3>
+                    <p>Unlike the previous two interstellar objects, 3I/ATLAS originated from the southern celestial hemisphere in a direction opposite to the solar apex in the north, which is the direction of the Sun's movement relative to local stars. The vertical W velocity of 3I/ATLAS is quite high compared to those of nearby stars and other interstellar objects, which means that the comet follows a tilted orbit around the Milky Way and thus belongs to the thick disk population.</p>
+                    
+                    <h3>Age Estimation</h3>
+                    <p>A July 2025 study estimated with 68% confidence that 3I/ATLAS is between 7.6 and 14 billion years old, based on the typical ages of stars in the thick disk. This means that 3I/ATLAS could be older than the Solar System (which is 4.6 billion years old) and may well be the oldest comet seen as of yet.</p>
+                    
+                    <h3>Parent Star System</h3>
+                    <p>3I/ATLAS cannot be traced back to its original parent star because the comet has been traveling around the Milky Way for billions of years. Regardless, the properties and environment of its parent star can be inferred from the comet's composition and origin in the thick disk. As a member of the thick disk, the parent star of 3I/ATLAS was likely a low-metallicity star with a heavy element abundance of at least 40% of the Sun's.</p>
+                    
+                    <h3>Formation Environment</h3>
+                    <p>3I/ATLAS is presumed to have formed within a protoplanetary disk of gas and dust, which surrounded the parent star when it was young. 3I/ATLAS has been observed to have a water-ice rich composition, which suggests that it formed far from the parent star, beyond the snow line where temperatures are cold enough for water to condense into solid. At some point after its formation, 3I/ATLAS was gravitationally flung out of its parent star system, either by a close encounter with a giant planet or a star.</p>
+                `,
+                links: [
+                    { text: "Kinematic Age Study", url: "https://arxiv.org/abs/2507.08111" },
+                    { text: "Galactic Trajectory Analysis", url: "https://arxiv.org/abs/2507.05318" },
+                    { text: "Thick Disk Population", url: "https://iopscience.iop.org/article/10.3847/1538-4357/ab530b" }
+                ]
+            },
+            controversy: {
+                title: "Alien Spacecraft Controversy",
+                content: `
+                    <h3>The Controversial Paper</h3>
+                    <p>On 16 July 2025, astrophysicist Avi Loeb of Harvard University and other researchers published a paper on arXiv speculating that 3I/ATLAS could be an extraterrestrial spacecraft because they believed the object had "anomalous" characteristics, such as having an apparently large size, lack of identifiable chemicals, and a trajectory aligned with the Solar System's ecliptic plane.</p>
+                    
+                    <h3>Scientific Response</h3>
+                    <p>Other astronomers, including Chris Lintott of University of Oxford, immediately criticized Loeb's speculation. The science news website Live Science reported that "the overwhelming consensus is that it is a comet," with many researchers "disappointed with the new paper and pointed out that it distracts from the work of other scientists."</p>
+                    
+                    <h3>Counter-Evidence</h3>
+                    <p>Darryl Seligman, who led the first published study on 3I/ATLAS, stated that "there have been numerous telescopic observations of 3I/ATLAS demonstrating that it's displaying classical signatures of cometary activity." Seligman further elaborated that chemicals in 3I/ATLAS may not be detectable yet since the object was still far away from the Sun. Since then, observations have reported evidence of 3I/ATLAS containing water ice, which is a substance commonly found in comets.</p>
+                    
+                    <h3>Loeb's Defense</h3>
+                    <p>Loeb has previously claimed that other unusual objects like 1I/ʻOumuamua could be extraterrestrial spacecraft, which too have garnered criticism from many researchers. While Loeb has written in his blog that "the most likely outcome will be that 3I/ATLAS is a completely natural interstellar object, probably a comet," he defended his hypothesis as an "interesting exercise in its own right, and is fun to explore, irrespective of its likely validity."</p>
+                    
+                    <h3>Scientific Perspective</h3>
+                    <p>Astronomer Samantha Lawler of University of Regina highlighted that "while it is important to remain open-minded about any 'testable prediction,' the new paper pushes this sentiment to the limit." Lawler further cited extraordinary claims require extraordinary evidence, and that "the evidence presented is absolutely not extraordinary."</p>
+                    
+                    <h3>Historical Context</h3>
+                    <p>This is not the first time that unusual astronomical objects have sparked speculation about extraterrestrial origins. From 'Oumuamua to various unexplained phenomena, the scientific community maintains a healthy skepticism while remaining open to extraordinary evidence that would support extraordinary claims.</p>
+                `,
+                links: [
+                    { text: "Loeb's Original Paper", url: "https://arxiv.org/abs/2507.12213" },
+                    { text: "Scientific Response", url: "https://www.livescience.com/space/interstellar-object-3i-atlas-alien-tech" },
+                    { text: "Cometary Activity Evidence", url: "https://arxiv.org/abs/2507.02757" }
+                ]
+            }
+        };
+        
+        // Initialize the application
+        function init() {
+            console.log("Initializing application...");
+            
+            // Set up start screen
+            document.getElementById('start-btn').addEventListener('click', startExperience);
+        }
+        
+        // Start the experience
+        function startExperience() {
+            // Hide start screen
+            document.getElementById('start-screen').style.display = 'none';
+            
+            // Initialize Three.js scene
+            initThreeJS();
+            
+            // Set up event listeners
+            setupEventListeners();
+            
+            // Start animation
+            animate();
+            
+            // Hide loading screen after a delay
+            setTimeout(() => {
+                document.getElementById('loading').style.display = 'none';
+                console.log("Loading complete");
+            }, 2000);
+        }
+        
+        // Initialize Three.js scene
+        function initThreeJS() {
+            console.log("Initializing Three.js...");
+            
+            // Create scene
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x000000, 0.00000025);
+            
+            // Create camera
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 10000);
+            camera.position.set(0, 50, 100);
+            
+            // Create renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+            
+            // Add orbit controls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.minDistance = 30;
+            controls.maxDistance = 500;
+            
+            // Add lighting
+            const ambientLight = new THREE.AmbientLight(0x333333);
+            scene.add(ambientLight);
+            
+            const sunLight = new THREE.PointLight(0xffffff, 2, 1000);
+            sunLight.position.set(0, 0, 0);
+            scene.add(sunLight);
+            
+            // Create starfield
+            createStarfield();
+            
+            // Create celestial bodies
+            createSun();
+            createPlanets();
+            createAtlasObject();
+            
+            // Create orbit paths
+            createOrbitPaths();
+            
+            // Initialize raycaster for interaction
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+            
+            // Add window resize event
+            window.addEventListener('resize', onWindowResize);
+            
+            // Add mouse events
+            renderer.domElement.addEventListener('click', onMouseClick);
+            renderer.domElement.addEventListener('mousemove', onMouseMove);
+            
+            console.log("Three.js initialized");
+        }
+        
+        // Create starfield
+        function createStarfield() {
+            const starsGeometry = new THREE.BufferGeometry();
+            const starsMaterial = new THREE.PointsMaterial({
+                color: 0xffffff,
+                size: 0.7,
+                transparent: true
+            });
+            
+            const starsVertices = [];
+            for (let i = 0; i < 10000; i++) {
+                const x = (Math.random() - 0.5) * 2000;
+                const y = (Math.random() - 0.5) * 2000;
+                const z = (Math.random() - 0.5) * 2000;
+                starsVertices.push(x, y, z);
+            }
+            
+            starsGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starsVertices, 3));
+            const starField = new THREE.Points(starsGeometry, starsMaterial);
+            scene.add(starField);
+        }
+        
+        // Create Sun
+        function createSun() {
+            const sunGeometry = new THREE.SphereGeometry(10, 32, 32);
+            const sunMaterial = new THREE.MeshBasicMaterial({
+                color: 0xffff00,
+                emissive: 0xffff33,
+                emissiveIntensity: 0.5
+            });
+            sun = new THREE.Mesh(sunGeometry, sunMaterial);
+            scene.add(sun);
+            
+            // Add glow effect
+            const glowGeometry = new THREE.SphereGeometry(12, 32, 32);
+            const glowMaterial = new THREE.MeshBasicMaterial({
+                color: 0xff9900,
+                transparent: true,
+                opacity: 0.3
+            });
+            const sunGlow = new THREE.Mesh(glowGeometry, glowMaterial);
+            sun.add(sunGlow);
+        }
+        
+        // Create planets
+        function createPlanets() {
+            // Earth
+            const earthGeometry = new THREE.SphereGeometry(3, 32, 32);
+            const earthMaterial = new THREE.MeshPhongMaterial({
+                color: 0x2233ff,
+                emissive: 0x112244,
+                shininess: 10
+            });
+            earth = new THREE.Mesh(earthGeometry, earthMaterial);
+            earth.position.x = 30;
+            earth.userData = { name: 'Earth', distance: 30, speed: 0.01 };
+            scene.add(earth);
+            
+            // Venus
+            const venusGeometry = new THREE.SphereGeometry(2.8, 32, 32);
+            const venusMaterial = new THREE.MeshPhongMaterial({
+                color: 0xff9933,
+                emissive: 0x663311,
+                shininess: 5
+            });
+            venus = new THREE.Mesh(venusGeometry, venusMaterial);
+            venus.position.x = 22;
+            venus.userData = { name: 'Venus', distance: 22, speed: 0.015 };
+            scene.add(venus);
+            
+            // Mars
+            const marsGeometry = new THREE.SphereGeometry(2.5, 32, 32);
+            const marsMaterial = new THREE.MeshPhongMaterial({
+                color: 0xff3333,
+                emissive: 0x661111,
+                shininess: 5
+            });
+            mars = new THREE.Mesh(marsGeometry, marsMaterial);
+            mars.position.x = 45;
+            mars.userData = { name: 'Mars', distance: 45, speed: 0.008 };
+            scene.add(mars);
+            
+            // Jupiter
+            const jupiterGeometry = new THREE.SphereGeometry(7, 32, 32);
+            const jupiterMaterial = new THREE.MeshPhongMaterial({
+                color: 0xffcc99,
+                emissive: 0x664422,
+                shininess: 5
+            });
+            jupiter = new THREE.Mesh(jupiterGeometry, jupiterMaterial);
+            jupiter.position.x = 80;
+            jupiter.userData = { name: 'Jupiter', distance: 80, speed: 0.004 };
+            scene.add(jupiter);
+        }
+        
+        // Create 3I/ATLAS object
+        function createAtlasObject() {
+            // Create unusual geometric shape for the object
+            const atlasGeometry = new THREE.IcosahedronGeometry(4, 1);
+            const atlasMaterial = new THREE.MeshPhongMaterial({
+                color: 0xff00ff,
+                emissive: 0xaa00aa,
+                shininess: 90,
+                transparent: true,
+                opacity: 0.9,
+                wireframe: true
+            });
+            atlasObject = new THREE.Mesh(atlasGeometry, atlasMaterial);
+            
+            // Position at the edge of the solar system
+            atlasObject.position.set(-150, 20, -50);
+            atlasObject.userData = { 
+                name: '3I/ATLAS', 
+                speed: 0.05, 
+                rotationSpeed: 0.02,
+                approaching: true 
+            };
+            
+            // Add glow effect
+            const glowGeometry = new THREE.IcosahedronGeometry(5, 1);
+            const glowMaterial = new THREE.MeshBasicMaterial({
+                color: 0xff00ff,
+                transparent: true,
+                opacity: 0.2
+            });
+            const atlasGlow = new THREE.Mesh(glowGeometry, glowMaterial);
+            atlasObject.add(atlasGlow);
+            
+            scene.add(atlasObject);
+            
+            // Create trail
+            createAtlasTrail();
+        }
+        
+        // Create trail for 3I/ATLAS
+        function createAtlasTrail() {
+            const trailGeometry = new THREE.BufferGeometry();
+            const trailMaterial = new THREE.LineBasicMaterial({
+                color: 0xff00ff,
+                transparent: true,
+                opacity: 0.7
+            });
+            
+            const trailVertices = [];
+            for (let i = 0; i < 100; i++) {
+                trailVertices.push(
+                    atlasObject.position.x - i * 0.5,
+                    atlasObject.position.y,
+                    atlasObject.position.z
+                );
+            }
+            
+            trailGeometry.setAttribute('position', new THREE.Float32BufferAttribute(trailVertices, 3));
+            atlasOrbit = new THREE.Line(trailGeometry, trailMaterial);
+            scene.add(atlasOrbit);
+        }
+        
+        // Create orbit paths
+        function createOrbitPaths() {
+            // Earth orbit
+            const earthOrbitGeometry = new THREE.BufferGeometry();
+            const earthOrbitMaterial = new THREE.LineBasicMaterial({
+                color: 0x2233ff,
+                transparent: true,
+                opacity: 0.3
+            });
+            
+            const earthOrbitVertices = [];
+            for (let i = 0; i <= 64; i++) {
+                const theta = (i / 64) * Math.PI * 2;
+                earthOrbitVertices.push(
+                    Math.cos(theta) * 30,
+                    0,
+                    Math.sin(theta) * 30
+                );
+            }
+            
+            earthOrbitGeometry.setAttribute('position', new THREE.Float32BufferAttribute(earthOrbitVertices, 3));
+            const earthOrbit = new THREE.Line(earthOrbitGeometry, earthOrbitMaterial);
+            scene.add(earthOrbit);
+            
+            // Venus orbit
+            const venusOrbitGeometry = new THREE.BufferGeometry();
+            const venusOrbitMaterial = new THREE.LineBasicMaterial({
+                color: 0xff9933,
+                transparent: true,
+                opacity: 0.3
+            });
+            
+            const venusOrbitVertices = [];
+            for (let i = 0; i <= 64; i++) {
+                const theta = (i / 64) * Math.PI * 2;
+                venusOrbitVertices.push(
+                    Math.cos(theta) * 22,
+                    0,
+                    Math.sin(theta) * 22
+                );
+            }
+            
+            venusOrbitGeometry.setAttribute('position', new THREE.Float32BufferAttribute(venusOrbitVertices, 3));
+            const venusOrbit = new THREE.Line(venusOrbitGeometry, venusOrbitMaterial);
+            scene.add(venusOrbit);
+            
+            // Mars orbit
+            const marsOrbitGeometry = new THREE.BufferGeometry();
+            const marsOrbitMaterial = new THREE.LineBasicMaterial({
+                color: 0xff3333,
+                transparent: true,
+                opacity: 0.3
+            });
+            
+            const marsOrbitVertices = [];
+            for (let i = 0; i <= 64; i++) {
+                const theta = (i / 64) * Math.PI * 2;
+                marsOrbitVertices.push(
+                    Math.cos(theta) * 45,
+                    0,
+                    Math.sin(theta) * 45
+                );
+            }
+            
+            marsOrbitGeometry.setAttribute('position', new THREE.Float32BufferAttribute(marsOrbitVertices, 3));
+            const marsOrbit = new THREE.Line(marsOrbitGeometry, marsOrbitMaterial);
+            scene.add(marsOrbit);
+            
+            // Jupiter orbit
+            const jupiterOrbitGeometry = new THREE.BufferGeometry();
+            const jupiterOrbitMaterial = new THREE.LineBasicMaterial({
+                color: 0xffcc99,
+                transparent: true,
+                opacity: 0.3
+            });
+            
+            const jupiterOrbitVertices = [];
+            for (let i = 0; i <= 64; i++) {
+                const theta = (i / 64) * Math.PI * 2;
+                jupiterOrbitVertices.push(
+                    Math.cos(theta) * 80,
+                    0,
+                    Math.sin(theta) * 80
+                );
+            }
+            
+            jupiterOrbitGeometry.setAttribute('position', new THREE.Float32BufferAttribute(jupiterOrbitVertices, 3));
+            const jupiterOrbit = new THREE.Line(jupiterOrbitGeometry, jupiterOrbitMaterial);
+            scene.add(jupiterOrbit);
+        }
+        
+        // Initialize Popol Vuh-inspired audio
+        function initAudio() {
+            if (audioStarted) return;
+            
+            console.log("Initializing Popol Vuh-inspired audio...");
+            
+            // Create reverb effect
+            reverb = new Tone.Reverb({
+                decay: 6,
+                wet: 0.7
+            }).toDestination();
+            
+            // Create delay effect
+            delay = new Tone.FeedbackDelay({
+                delayTime: 0.25,
+                feedback: 0.3,
+                wet: 0.2
+            }).connect(reverb);
+            
+            // Create filter for automation
+            filter = new Tone.AutoFilter({
+                frequency: 800,
+                octaves: 4,
+                baseFrequency: 200,
+                Q: 1
+            }).connect(reverb);
+            
+            // Create tambura drone (constant G note)
+            tamburaDrone = new Tone.Oscillator({
+                type: "sine",
+                frequency: "G3",
+                volume: -15
+            }).connect(reverb);
+            tamburaDrone.start();
+            
+            // Create Moog-inspired pad synth
+            moogPad = new Tone.PolySynth({
+                oscillator: {
+                    type: "sawtooth"
+                },
+                envelope: {
+                    attack: 2,
+                    decay: 1,
+                    sustain: 4,
+                    release: 4
+                },
+                volume: -20
+            }).connect(filter);
+            
+            // Create piano with heavy reverb
+            piano = new Tone.PolySynth({
+                oscillator: {
+                    type: "sine"
+                },
+                envelope: {
+                    attack: 0.01,
+                    decay: 1,
+                    sustain: 1,
+                    release: 3
+                },
+                volume: -18
+            }).connect(reverb);
+            
+            // Create flute-like synth
+            fluteSynth = new Tone.PolySynth({
+                oscillator: {
+                    type: "triangle"
+                },
+                envelope: {
+                    attack: 0.5,
+                    decay: 0.5,
+                    sustain: 2,
+                    release: 2
+                },
+                vibratoAmount: 0.2,
+                vibratoRate: 2,
+                volume: -16
+            }).connect(delay);
+            
+            // Initialize the visualizer
+            initVisualizer();
+            
+            // Start the music
+            startMusic();
+            
+            audioStarted = true;
+            console.log("Audio initialized");
+        }
+        
+        // Initialize the audio visualizer
+        function initVisualizer() {
+            const visualizerContainer = document.getElementById('audio-visualizer');
+            
+            // Create visualizer bars
+            for (let i = 0; i < 20; i++) {
+                const bar = document.createElement('div');
+                bar.className = 'visualizer-bar';
+                bar.style.height = '5px';
+                visualizerContainer.appendChild(bar);
+                visualizerBars.push(bar);
+            }
+            
+            // Create a meter to analyze the audio
+            const meter = new Tone.Meter();
+            Tone.Destination.connect(meter);
+            
+            // Update the visualizer
+            setInterval(() => {
+                if (audioEnabled && audioStarted) {
+                    const level = meter.getValue();
+                    const normalizedLevel = Math.max(0, Math.min(1, level / -30)); // Normalize between 0 and 1
+                    
+                    // Update each bar with a random variation based on the level
+                    visualizerBars.forEach((bar, index) => {
+                        const randomFactor = 0.7 + Math.random() * 0.3;
+                        const height = 5 + (normalizedLevel * 50 * randomFactor);
+                        bar.style.height = `${height}px`;
+                    });
+                }
+            }, 100);
+        }
+        
+        // Start the music with the Popol Vuh-inspired structure
+        function startMusic() {
+            // Set the tempo to 55 BPM
+            Tone.Transport.bpm.value = 55;
+            
+            // Begin with drone and pads
+            playChord(chordProgression[0]);
+            
+            // Schedule chord changes every 16 seconds (very slow progression)
+            Tone.Transport.scheduleRepeat(time => {
+                currentChordIndex = (currentChordIndex + 1) % chordProgression.length;
+                playChord(chordProgression[currentChordIndex]);
+                
+                // Add piano melody every other chord change
+                if (currentChordIndex % 2 === 0) {
+                    playPianoMelody(time);
+                }
+                
+                // Add flute melody every 4th chord change
+                if (currentChordIndex % 4 === 0) {
+                    playFluteMelody(time + 4);
+                }
+            }, 16, "0");
+            
+            // Start the transport
+            Tone.Transport.start();
+        }
+        
+        // Play a chord with the Moog pad
+        function playChord(chord) {
+            const chordNotes = {
+                'Am': ['A3', 'E4', 'A4'],
+                'G': ['G3', 'B3', 'D4'],
+                'F': ['F3', 'A3', 'C4'],
+                'Em': ['E3', 'G3', 'B3']
+            };
+            
+            const notes = chordNotes[chord];
+            moogPad.triggerAttackRelease(notes, '8n');
+            
+            // Slowly automate the filter frequency
+            filter.frequency.linearRampTo(200 + Math.random() * 600, 8);
+        }
+        
+        // Play a sparse piano melody
+        function playPianoMelody(time) {
+            const dorianScale = ['A3', 'B3', 'C4', 'D4', 'E4', 'F#4', 'G4', 'A4'];
+            const phrygianScale = ['E3', 'F3', 'G3', 'A3', 'B3', 'C4', 'D4', 'E4'];
+            
+            // Choose a random scale
+            const scale = Math.random() > 0.5 ? dorianScale : phrygianScale;
+            
+            // Play a simple melody with random notes from the scale
+            for (let i = 0; i < 4; i++) {
+                const noteIndex = Math.floor(Math.random() * scale.length);
+                const note = scale[noteIndex];
+                const duration = Math.random() > 0.5 ? '4n' : '8n';
+                
+                piano.triggerAttackRelease(note, duration, time + i * 2);
+            }
+        }
+        
+        // Play a flute-like melody
+        function playFluteMelody(time) {
+            const dorianScale = ['A4', 'B4', 'C5', 'D5', 'E5', 'F#5', 'G5', 'A5'];
+            const phrygianScale = ['E4', 'F4', 'G4', 'A4', 'B4', 'C5', 'D5', 'E5'];
+            
+            // Choose a random scale
+            const scale = Math.random() > 0.5 ? dorianScale : phrygianScale;
+            
+            // Play long, sustained notes
+            for (let i = 0; i < 3; i++) {
+                const noteIndex = Math.floor(Math.random() * scale.length);
+                const note = scale[noteIndex];
+                
+                fluteSynth.triggerAttackRelease(note, '2n', time + i * 3);
+            }
+        }
+        
+        // Handle window resize
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        // Handle mouse click
+        function onMouseClick(event) {
+            // Calculate mouse position in normalized device coordinates
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            
+            raycaster.setFromCamera(mouse, camera);
+            
+            // Create an array of all objects we want to test for intersection
+            const objects = [atlasObject, earth, venus, mars, jupiter];
+            const intersects = raycaster.intersectObjects(objects);
+            
+            if (intersects.length > 0) {
+                const object = intersects[0].object;
+                showObjectInfo(object);
+                
+                // Play a sound effect when clicking on objects
+                if (audioEnabled && audioStarted) {
+                    const notes = ['C4', 'E4', 'G4', 'A4', 'C5'];
+                    const randomNote = notes[Math.floor(Math.random() * notes.length)];
+                    piano.triggerAttackRelease(randomNote, '8n');
+                }
+            }
+        }
+        
+        // Handle mouse move
+        function onMouseMove(event) {
+            // Calculate mouse position in normalized device coordinates
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            
+            raycaster.setFromCamera(mouse, camera);
+            
+            // Create an array of all objects we want to test for intersection
+            const objects = [atlasObject, earth, venus, mars, jupiter];
+            const intersects = raycaster.intersectObjects(objects);
+            
+            const tooltip = document.getElementById('tooltip');
+            
+            if (intersects.length > 0) {
+                const object = intersects[0].object;
+                tooltip.style.display = 'block';
+                tooltip.style.left = `${event.clientX + 10}px`;
+                tooltip.style.top = `${event.clientY + 10}px`;
+                tooltip.innerHTML = `<strong>${object.userData.name}</strong>`;
+                
+                // Change cursor
+                renderer.domElement.style.cursor = 'pointer';
+            } else {
+                tooltip.style.display = 'none';
+                renderer.domElement.style.cursor = 'default';
+            }
+        }
+        
+        // Show object information
+        function showObjectInfo(object) {
+            const name = object.userData.name;
+            let info = '';
+            
+            switch(name) {
+                case '3I/ATLAS':
+                    info = 'Interstellar object with unusual retrograde orbit. Exhibits non-gravitational acceleration and no cometary activity. Approaching inner solar system.';
+                    break;
+                case 'Earth':
+                    info = 'Third planet from the Sun. Potential target of 3I/ATLAS according to some hypotheses.';
+                    break;
+                case 'Venus':
+                    info = 'Second planet from the Sun. 3I/ATLAS will approach within 0.65 au.';
+                    break;
+                case 'Mars':
+                    info = 'Fourth planet from the Sun. 3I/ATLAS will approach within 0.19 au.';
+                    break;
+                case 'Jupiter':
+                    info = 'Fifth planet from the Sun. 3I/ATLAS may use Jupiter for a gravity assist.';
+                    break;
+            }
+            
+            // Create a temporary info display
+            const infoDisplay = document.createElement('div');
+            infoDisplay.className = 'info-tooltip active';
+            infoDisplay.style.left = '50%';
+            infoDisplay.style.top = '50%';
+            infoDisplay.style.transform = 'translate(-50%, -50%)';
+            infoDisplay.style.maxWidth = '400px';
+            infoDisplay.innerHTML = `<h4>${name}</h4><p>${info}</p>`;
+            document.body.appendChild(infoDisplay);
+            
+            // Remove after 5 seconds
+            setTimeout(() => {
+                infoDisplay.remove();
+            }, 5000);
+        }
+        
+        // Setup event listeners
+        function setupEventListeners() {
+            console.log("Setting up event listeners...");
+            
+            // Toggle evidence panel
+            document.getElementById('toggle-evidence').addEventListener('click', () => {
+                evidenceVisible = !evidenceVisible;
+                const panel = document.getElementById('evidence-panel');
+                if (evidenceVisible) {
+                    panel.style.transform = 'translateX(0)';
+                } else {
+                    panel.style.transform = 'translateX(320px)';
+                }
+            });
+            
+            // Toggle audio
+            document.getElementById('toggle-audio').addEventListener('click', () => {
+                audioEnabled = !audioEnabled;
+                const btn = document.getElementById('toggle-audio');
+                btn.textContent = `AUDIO: ${audioEnabled ? 'ON' : 'OFF'}`;
+                
+                if (audioEnabled) {
+                    if (!audioStarted) {
+                        initAudio();
+                    } else {
+                        Tone.Destination.volume.rampTo(0, 0.1);
+                    }
+                } else {
+                    Tone.Destination.volume.rampTo(-100, 0.1);
+                }
+            });
+            
+            // Show hypothesis panel
+            document.getElementById('hypothesis-btn').addEventListener('click', () => {
+                document.getElementById('hypothesis-modal').classList.add('active');
+            });
+            
+            // Natural phenomenon hypothesis
+            document.getElementById('natural-btn').addEventListener('click', () => {
+                document.getElementById('hypothesis-modal').classList.remove('active');
+                
+                // Show message
+                const message = document.createElement('div');
+                message.className = 'info-tooltip active';
+                message.style.left = '50%';
+                message.style.top = '50%';
+                message.style.transform = 'translate(-50%, -50%)';
+                message.style.maxWidth = '400px';
+                message.innerHTML = '<h4>NATURAL PHENOMENON</h4><p>3I/ATLAS is likely a rare interstellar comet or asteroid with unusual properties. Further observation is needed.</p>';
+                document.body.appendChild(message);
+                
+                setTimeout(() => {
+                    message.remove();
+                }, 5000);
+            });
+            
+            // Alien technology hypothesis
+            document.getElementById('alien-btn').addEventListener('click', () => {
+                document.getElementById('hypothesis-modal').classList.remove('active');
+                
+                // Show message
+                const message = document.createElement('div');
+                message.className = 'info-tooltip active';
+                message.style.left = '50%';
+                message.style.top = '50%';
+                message.style.transform = 'translate(-50%, -50%)';
+                message.style.maxWidth = '400px';
+                message.innerHTML = '<h4>ALIEN TECHNOLOGY</h4><p>3I/ATLAS exhibits characteristics consistent with artificial origin. Its trajectory and behavior suggest possible intelligent control.</p>';
+                document.body.appendChild(message);
+                
+                setTimeout(() => {
+                    message.remove();
+                }, 5000);
+            });
+            
+            // Reset view
+            document.getElementById('reset-view').addEventListener('click', () => {
+                camera.position.set(0, 50, 100);
+                controls.reset();
+            });
+            
+            // Show detailed information panel
+            document.getElementById('detail-btn').addEventListener('click', () => {
+                document.getElementById('detail-modal').classList.add('active');
+                
+                // Load default content (discovery)
+                loadDetailContent('discovery');
+            });
+            
+            // Close modal buttons
+            document.querySelectorAll('.close-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const modalId = e.target.dataset.close;
+                    document.getElementById(modalId).classList.remove('active');
+                });
+            });
+            
+            // Evidence item clicks
+            document.querySelectorAll('.evidence-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const evidence = item.dataset.evidence;
+                    
+                    // Show evidence details
+                    const message = document.createElement('div');
+                    message.className = 'info-tooltip active';
+                    message.style.left = '50%';
+                    message.style.top = '50%';
+                    message.style.transform = 'translate(-50%, -50%)';
+                    message.style.maxWidth = '400px';
+                    
+                    switch(evidence) {
+                        case 'discovery':
+                            message.innerHTML = '<h4>DISCOVERY</h4><p>Discovered on 1 July 2025 by ATLAS survey in Chile. Initial observations suggested an interstellar trajectory.</p>';
+                            break;
+                        case 'orbit':
+                            message.innerHTML = '<h4>ORBITAL CHARACTERISTICS</h4><p>Hyperbolic trajectory with eccentricity of 6.141. Extremely high speed of 58 km/s relative to the Sun.</p>';
+                            break;
+                        case 'physical':
+                            message.innerHTML = '<h4>PHYSICAL PROPERTIES</h4><p>Diameter between 0.8-11 km, rotation period ~16 hours. Active comet with coma and tail.</p>';
+                            break;
+                        case 'composition':
+                            message.innerHTML = '<h4>COMPOSITION</h4><p>Water ice and silicate minerals detected in coma. Similar to D-type asteroids and comets.</p>';
+                            break;
+                        case 'activity':
+                            message.innerHTML = '<h4>COMETARY ACTIVITY</h4><p>Ejecting dust at 0.3-4.2 kg/s. Anti-tail indicates large dust particles.</p>';
+                            break;
+                        case 'approaches':
+                            message.innerHTML = '<h4>CLOSE APPROACHES</h4><p>Mars (0.19 AU), Venus (0.65 AU), Jupiter (0.36 AU). No threat to Earth.</p>';
+                            break;
+                        case 'origin':
+                            message.innerHTML = '<h4>ORIGIN</h4><p>From Milky Way\'s thick disk, 7-14 billion years old. Older than the Solar System.</p>';
+                            break;
+                        case 'controversy':
+                            message.innerHTML = '<h4>ALIEN TECH CONTROVERSY</h4><p>Speculation about artificial origin vs. natural comet. Overwhelming scientific consensus supports natural origin.</p>';
+                            break;
+                    }
+                    
+                    document.body.appendChild(message);
+                    
+                    setTimeout(() => {
+                        message.remove();
+                    }, 5000);
+                });
+            });
+            
+            // Timeline points
+            document.querySelectorAll('.timeline-point').forEach(point => {
+                point.addEventListener('click', () => {
+                    // Remove active class from all points
+                    document.querySelectorAll('.timeline-point').forEach(p => p.classList.remove('active'));
+                    
+                    // Add active class to clicked point
+                    point.classList.add('active');
+                    
+                    // Show event information
+                    const date = point.dataset.date;
+                    const event = point.dataset.event;
+                    
+                    // Create a temporary info display
+                    const infoDisplay = document.createElement('div');
+                    infoDisplay.className = 'info-tooltip active';
+                    infoDisplay.style.left = '50%';
+                    infoDisplay.style.top = '50%';
+                    infoDisplay.style.transform = 'translate(-50%, -50%)';
+                    infoDisplay.style.maxWidth = '400px';
+                    infoDisplay.innerHTML = `<h4>${event}</h4><p>Date: ${date}</p>`;
+                    document.body.appendChild(infoDisplay);
+                    
+                    // Remove after 5 seconds
+                    setTimeout(() => {
+                        infoDisplay.remove();
+                    }, 5000);
+                });
+            });
+            
+            // Initialize audio on first user interaction
+            document.addEventListener('click', function initAudioOnInteraction() {
+                if (!audioStarted) {
+                    initAudio();
+                    document.removeEventListener('click', initAudioOnInteraction);
+                }
+            }, { once: true });
+            
+            console.log("Event listeners set up");
+        }
+        
+        // Load detailed content
+        function loadDetailContent(topic) {
+            const detailContent = document.getElementById('detail-content');
+            const info = atlasInfo[topic];
+            
+            if (info) {
+                detailContent.innerHTML = info.content;
+                
+                // Add links section if available
+                if (info.links && info.links.length > 0) {
+                    const linksSection = document.createElement('div');
+                    linksSection.className = 'detail-links';
+                    linksSection.innerHTML = '<h3>External Links</h3>';
+                    
+                    info.links.forEach(link => {
+                        const linkElement = document.createElement('a');
+                        linkElement.href = link.url;
+                        linkElement.textContent = link.text;
+                        linkElement.target = '_blank';
+                        linksSection.appendChild(linkElement);
+                    });
+                    
+                    detailContent.appendChild(linksSection);
+                }
+            }
+        }
+        
+        // Update countdown timer
+        function updateCountdown() {
+            const countdownElement = document.getElementById('countdown');
+            const daysElement = document.getElementById('days');
+            
+            // Decrease days remaining every 5 seconds
+            if (Date.now() % 5000 < 16) {
+                daysRemaining--;
+                daysElement.textContent = daysRemaining;
+                
+                // Add warning class when less than 30 days
+                if (daysRemaining < 30) {
+                    countdownElement.classList.add('warning');
+                } else {
+                    countdownElement.classList.remove('warning');
+                }
+                
+                // Reset when reaching 0
+                if (daysRemaining <= 0) {
+                    daysRemaining = 150;
+                }
+            }
+        }
+        
+        // Update timeline progress
+        function updateTimelineProgress() {
+            const progress = document.getElementById('timeline-progress');
+            const totalDays = 150;
+            const daysPassed = 150 - daysRemaining;
+            const progressPercentage = (daysPassed / totalDays) * 100;
+            
+            progress.style.width = `${progressPercentage}%`;
+        }
+        
+        // Animation loop
+        function animate() {
+            animationId = requestAnimationFrame(animate);
+            
+            // Update controls
+            if (controls) {
+                controls.update();
+            }
+            
+            // Rotate planets
+            if (earth) {
+                earth.rotation.y += 0.01;
+                const earthAngle = Date.now() * earth.userData.speed * 0.001;
+                earth.position.x = Math.cos(earthAngle) * earth.userData.distance;
+                earth.position.z = Math.sin(earthAngle) * earth.userData.distance;
+            }
+            
+            if (venus) {
+                venus.rotation.y += 0.005;
+                const venusAngle = Date.now() * venus.userData.speed * 0.001;
+                venus.position.x = Math.cos(venusAngle) * venus.userData.distance;
+                venus.position.z = Math.sin(venusAngle) * venus.userData.distance;
+            }
+            
+            if (mars) {
+                mars.rotation.y += 0.008;
+                const marsAngle = Date.now() * mars.userData.speed * 0.001;
+                mars.position.x = Math.cos(marsAngle) * mars.userData.distance;
+                mars.position.z = Math.sin(marsAngle) * mars.userData.distance;
+            }
+            
+            if (jupiter) {
+                jupiter.rotation.y += 0.02;
+                const jupiterAngle = Date.now() * jupiter.userData.speed * 0.001;
+                jupiter.position.x = Math.cos(jupiterAngle) * jupiter.userData.distance;
+                jupiter.position.z = Math.sin(jupiterAngle) * jupiter.userData.distance;
+            }
+            
+            // Move 3I/ATLAS
+            if (atlasObject) {
+                atlasObject.rotation.x += atlasObject.userData.rotationSpeed;
+                atlasObject.rotation.y += atlasObject.userData.rotationSpeed * 0.7;
+                
+                if (atlasObject.userData.approaching) {
+                    // Move towards the sun
+                    atlasObject.position.x += atlasObject.userData.speed;
+                    atlasObject.position.y -= atlasObject.userData.speed * 0.1;
+                    
+                    // Update trail
+                    if (atlasOrbit && atlasOrbit.geometry && atlasOrbit.geometry.attributes.position) {
+                        const positions = atlasOrbit.geometry.attributes.position.array;
+                        for (let i = positions.length - 3; i > 2; i -= 3) {
+                            positions[i] = positions[i - 3];
+                            positions[i + 1] = positions[i - 2];
+                            positions[i + 2] = positions[i - 1];
+                        }
+                        
+                        positions[0] = atlasObject.position.x;
+                        positions[1] = atlasObject.position.y;
+                        positions[2] = atlasObject.position.z;
+                        
+                        atlasOrbit.geometry.attributes.position.needsUpdate = true;
+                    }
+                    
+                    // Check if close to sun
+                    const distanceToSun = atlasObject.position.distanceTo(sun.position);
+                    if (distanceToSun < 20) {
+                        // Perform "Oberth maneuver" - change direction
+                        atlasObject.userData.approaching = false;
+                        atlasObject.userData.speed *= 0.5;
+                        
+                        // Flash effect
+                        const flash = new THREE.PointLight(0xffffff, 5, 100);
+                        flash.position.copy(atlasObject.position);
+                        scene.add(flash);
+                        
+                        setTimeout(() => {
+                            scene.remove(flash);
+                        }, 500);
+                    }
+                } else {
+                    // Move away from sun
+                    atlasObject.position.x += atlasObject.userData.speed;
+                    atlasObject.position.y += atlasObject.userData.speed * 0.2;
+                    
+                    // Update trail
+                    if (atlasOrbit && atlasOrbit.geometry && atlasOrbit.geometry.attributes.position) {
+                        const positions = atlasOrbit.geometry.attributes.position.array;
+                        for (let i = positions.length - 3; i > 2; i -= 3) {
+                            positions[i] = positions[i - 3];
+                            positions[i + 1] = positions[i - 2];
+                            positions[i + 2] = positions[i - 1];
+                        }
+                        
+                        positions[0] = atlasObject.position.x;
+                        positions[1] = atlasObject.position.y;
+                        positions[2] = atlasObject.position.z;
+                        
+                        atlasOrbit.geometry.attributes.position.needsUpdate = true;
+                    }
+                }
+            }
+            
+            // Update countdown
+            updateCountdown();
+            
+            // Update timeline progress
+            updateTimelineProgress();
+            
+            // Render the scene
+            renderer.render(scene, camera);
+        }
+        
+        // Start the application when the DOM is fully loaded
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
