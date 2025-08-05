@@ -265,7 +265,8 @@
             border: 2px solid #0ff;
             border-radius: 10px;
             padding: 25px;
-            max-width: 90%;
+            width: 90%;
+            max-width: 800px;
             max-height: 90vh;
             overflow-y: auto;
             position: relative;
@@ -400,6 +401,7 @@
             display: none;
             z-index: 50;
             box-shadow: 0 0 20px rgba(0, 255, 255, 0.3);
+            pointer-events: none; /* Make sure tooltip doesn't block mouse events */
         }
         
         .info-tooltip.active {
@@ -561,6 +563,7 @@
             
             .controls {
                 flex-wrap: wrap;
+                justify-content: center;
                 max-width: 90%;
             }
             
@@ -571,7 +574,7 @@
             
             .timeline {
                 height: 35px;
-                bottom: 70px;
+                bottom: 90px;
             }
             
             .timeline-label {
@@ -641,6 +644,10 @@
             
             .controls {
                 gap: 5px;
+                bottom: 10px;
+            }
+            .timeline {
+                bottom: 100px;
             }
             
             .timeline-point {
@@ -651,6 +658,7 @@
             .audio-visualizer {
                 width: 150px;
                 height: 30px;
+                bottom: 150px;
             }
             
             .start-title {
@@ -767,7 +775,7 @@
     <div class="modal" id="detail-modal">
         <div class="modal-content">
             <div class="close-btn" data-close="detail-modal">×</div>
-            <div class="modal-title">3I/ATLAS: Detailed Information</div>
+            <div class="modal-title" id="detail-modal-title">3I/ATLAS: Detailed Information</div>
             <div class="detail-content" id="detail-content">
                 <!-- Content will be dynamically loaded -->
             </div>
@@ -788,7 +796,7 @@
     </div>
 
     <script>
-        // Global variables
+        // --- GLOBAL VARIABLES ---
         let scene, camera, renderer, controls;
         let sun, earth, venus, mars, jupiter, atlasObject;
         let atlasOrbit;
@@ -798,13 +806,17 @@
         let raycaster, mouse;
         let audioStarted = false;
         let animationId;
-        
+        let simulationPaused = false;
+        let simulationTime = 0; // Time in milliseconds for planet orbits
+        const timeStep = 100000; // Arbitrary speed of simulation time progression
+
         // Audio variables
         let tamburaDrone, moogPad, piano, fluteSynth, reverb, delay, filter;
         let chordProgression = ['Am', 'G', 'F', 'Em'];
         let currentChordIndex = 0;
         let visualizerBars = [];
         
+        // --- DATA ---
         // Detailed information about 3I/ATLAS
         const atlasInfo = {
             discovery: {
@@ -1027,6 +1039,8 @@
             }
         };
         
+        // --- INITIALIZATION ---
+        
         // Initialize the application
         function init() {
             console.log("Initializing application...");
@@ -1035,18 +1049,23 @@
             document.getElementById('start-btn').addEventListener('click', startExperience);
         }
         
-        // Start the experience
-        function startExperience() {
+        // Start the experience after user clicks the start button
+        async function startExperience() {
             // Hide start screen
             document.getElementById('start-screen').style.display = 'none';
             
+            // Initialize audio context on user gesture
+            if (!audioStarted) {
+                await initAudio();
+            }
+
             // Initialize Three.js scene
             initThreeJS();
             
-            // Set up event listeners
+            // Set up event listeners for UI elements
             setupEventListeners();
             
-            // Start animation
+            // Start animation loop
             animate();
             
             // Hide loading screen after a delay
@@ -1114,6 +1133,8 @@
             console.log("Three.js initialized");
         }
         
+        // --- 3D OBJECT CREATION ---
+
         // Create starfield
         function createStarfield() {
             const starsGeometry = new THREE.BufferGeometry();
@@ -1145,6 +1166,7 @@
                 emissiveIntensity: 0.5
             });
             sun = new THREE.Mesh(sunGeometry, sunMaterial);
+            sun.userData = { name: 'Sun' };
             scene.add(sun);
             
             // Add glow effect
@@ -1168,8 +1190,7 @@
                 shininess: 10
             });
             earth = new THREE.Mesh(earthGeometry, earthMaterial);
-            earth.position.x = 30;
-            earth.userData = { name: 'Earth', distance: 30, speed: 0.01 };
+            earth.userData = { name: 'Earth', distance: 30, speed: 0.01, startAngle: 1.5 };
             scene.add(earth);
             
             // Venus
@@ -1180,8 +1201,7 @@
                 shininess: 5
             });
             venus = new THREE.Mesh(venusGeometry, venusMaterial);
-            venus.position.x = 22;
-            venus.userData = { name: 'Venus', distance: 22, speed: 0.015 };
+            venus.userData = { name: 'Venus', distance: 22, speed: 0.015, startAngle: 0.5 };
             scene.add(venus);
             
             // Mars
@@ -1192,8 +1212,7 @@
                 shininess: 5
             });
             mars = new THREE.Mesh(marsGeometry, marsMaterial);
-            mars.position.x = 45;
-            mars.userData = { name: 'Mars', distance: 45, speed: 0.008 };
+            mars.userData = { name: 'Mars', distance: 45, speed: 0.008, startAngle: 2.5 };
             scene.add(mars);
             
             // Jupiter
@@ -1204,8 +1223,7 @@
                 shininess: 5
             });
             jupiter = new THREE.Mesh(jupiterGeometry, jupiterMaterial);
-            jupiter.position.x = 80;
-            jupiter.userData = { name: 'Jupiter', distance: 80, speed: 0.004 };
+            jupiter.userData = { name: 'Jupiter', distance: 80, speed: 0.004, startAngle: 4.0 };
             scene.add(jupiter);
         }
         
@@ -1224,12 +1242,16 @@
             atlasObject = new THREE.Mesh(atlasGeometry, atlasMaterial);
             
             // Position at the edge of the solar system
-            atlasObject.position.set(-150, 20, -50);
             atlasObject.userData = { 
                 name: '3I/ATLAS', 
-                speed: 0.05, 
                 rotationSpeed: 0.02,
-                approaching: true 
+                path: new THREE.CatmullRomCurve3([
+                    new THREE.Vector3(-250, 40, -80),
+                    new THREE.Vector3(-100, 20, -40),
+                    new THREE.Vector3(0, 5, 0),
+                    new THREE.Vector3(100, -10, 40),
+                    new THREE.Vector3(250, -30, 80)
+                ])
             };
             
             // Add glow effect
@@ -1243,199 +1265,84 @@
             atlasObject.add(atlasGlow);
             
             scene.add(atlasObject);
-            
-            // Create trail
-            createAtlasTrail();
-        }
-        
-        // Create trail for 3I/ATLAS
-        function createAtlasTrail() {
-            const trailGeometry = new THREE.BufferGeometry();
-            const trailMaterial = new THREE.LineBasicMaterial({
-                color: 0xff00ff,
-                transparent: true,
-                opacity: 0.7
-            });
-            
-            const trailVertices = [];
-            for (let i = 0; i < 100; i++) {
-                trailVertices.push(
-                    atlasObject.position.x - i * 0.5,
-                    atlasObject.position.y,
-                    atlasObject.position.z
-                );
-            }
-            
-            trailGeometry.setAttribute('position', new THREE.Float32BufferAttribute(trailVertices, 3));
-            atlasOrbit = new THREE.Line(trailGeometry, trailMaterial);
-            scene.add(atlasOrbit);
         }
         
         // Create orbit paths
         function createOrbitPaths() {
-            // Earth orbit
-            const earthOrbitGeometry = new THREE.BufferGeometry();
-            const earthOrbitMaterial = new THREE.LineBasicMaterial({
-                color: 0x2233ff,
+            // Function to create a circular orbit path
+            const createOrbit = (radius, color) => {
+                const geometry = new THREE.BufferGeometry();
+                const material = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.3 });
+                const vertices = [];
+                for (let i = 0; i <= 64; i++) {
+                    const theta = (i / 64) * Math.PI * 2;
+                    vertices.push(Math.cos(theta) * radius, 0, Math.sin(theta) * radius);
+                }
+                geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+                const orbitLine = new THREE.Line(geometry, material);
+                scene.add(orbitLine);
+            };
+
+            createOrbit(earth.userData.distance, 0x2233ff);
+            createOrbit(venus.userData.distance, 0xff9933);
+            createOrbit(mars.userData.distance, 0xff3333);
+            createOrbit(jupiter.userData.distance, 0xffcc99);
+
+            // Create ATLAS path visualization
+            const points = atlasObject.userData.path.getPoints(100);
+            const atlasPathGeometry = new THREE.BufferGeometry().setFromPoints(points);
+            const atlasPathMaterial = new THREE.LineDashedMaterial({
+                color: 0xff00ff,
+                dashSize: 3,
+                gapSize: 2,
                 transparent: true,
-                opacity: 0.3
+                opacity: 0.5
             });
-            
-            const earthOrbitVertices = [];
-            for (let i = 0; i <= 64; i++) {
-                const theta = (i / 64) * Math.PI * 2;
-                earthOrbitVertices.push(
-                    Math.cos(theta) * 30,
-                    0,
-                    Math.sin(theta) * 30
-                );
-            }
-            
-            earthOrbitGeometry.setAttribute('position', new THREE.Float32BufferAttribute(earthOrbitVertices, 3));
-            const earthOrbit = new THREE.Line(earthOrbitGeometry, earthOrbitMaterial);
-            scene.add(earthOrbit);
-            
-            // Venus orbit
-            const venusOrbitGeometry = new THREE.BufferGeometry();
-            const venusOrbitMaterial = new THREE.LineBasicMaterial({
-                color: 0xff9933,
-                transparent: true,
-                opacity: 0.3
-            });
-            
-            const venusOrbitVertices = [];
-            for (let i = 0; i <= 64; i++) {
-                const theta = (i / 64) * Math.PI * 2;
-                venusOrbitVertices.push(
-                    Math.cos(theta) * 22,
-                    0,
-                    Math.sin(theta) * 22
-                );
-            }
-            
-            venusOrbitGeometry.setAttribute('position', new THREE.Float32BufferAttribute(venusOrbitVertices, 3));
-            const venusOrbit = new THREE.Line(venusOrbitGeometry, venusOrbitMaterial);
-            scene.add(venusOrbit);
-            
-            // Mars orbit
-            const marsOrbitGeometry = new THREE.BufferGeometry();
-            const marsOrbitMaterial = new THREE.LineBasicMaterial({
-                color: 0xff3333,
-                transparent: true,
-                opacity: 0.3
-            });
-            
-            const marsOrbitVertices = [];
-            for (let i = 0; i <= 64; i++) {
-                const theta = (i / 64) * Math.PI * 2;
-                marsOrbitVertices.push(
-                    Math.cos(theta) * 45,
-                    0,
-                    Math.sin(theta) * 45
-                );
-            }
-            
-            marsOrbitGeometry.setAttribute('position', new THREE.Float32BufferAttribute(marsOrbitVertices, 3));
-            const marsOrbit = new THREE.Line(marsOrbitGeometry, marsOrbitMaterial);
-            scene.add(marsOrbit);
-            
-            // Jupiter orbit
-            const jupiterOrbitGeometry = new THREE.BufferGeometry();
-            const jupiterOrbitMaterial = new THREE.LineBasicMaterial({
-                color: 0xffcc99,
-                transparent: true,
-                opacity: 0.3
-            });
-            
-            const jupiterOrbitVertices = [];
-            for (let i = 0; i <= 64; i++) {
-                const theta = (i / 64) * Math.PI * 2;
-                jupiterOrbitVertices.push(
-                    Math.cos(theta) * 80,
-                    0,
-                    Math.sin(theta) * 80
-                );
-            }
-            
-            jupiterOrbitGeometry.setAttribute('position', new THREE.Float32BufferAttribute(jupiterOrbitVertices, 3));
-            const jupiterOrbit = new THREE.Line(jupiterOrbitGeometry, jupiterOrbitMaterial);
-            scene.add(jupiterOrbit);
+            const atlasPathLine = new THREE.Line(atlasPathGeometry, atlasPathMaterial);
+            atlasPathLine.computeLineDistances(); // Required for dashed lines
+            scene.add(atlasPathLine);
         }
-        
+
+        // --- AUDIO ---
+
         // Initialize Popol Vuh-inspired audio
-        function initAudio() {
+        async function initAudio() {
             if (audioStarted) return;
             
             console.log("Initializing Popol Vuh-inspired audio...");
+            await Tone.start();
             
             // Create reverb effect
-            reverb = new Tone.Reverb({
-                decay: 6,
-                wet: 0.7
-            }).toDestination();
+            reverb = new Tone.Reverb({ decay: 6, wet: 0.7 }).toDestination();
             
             // Create delay effect
-            delay = new Tone.FeedbackDelay({
-                delayTime: 0.25,
-                feedback: 0.3,
-                wet: 0.2
-            }).connect(reverb);
+            delay = new Tone.FeedbackDelay({ delayTime: 0.25, feedback: 0.3, wet: 0.2 }).connect(reverb);
             
             // Create filter for automation
-            filter = new Tone.AutoFilter({
-                frequency: 800,
-                octaves: 4,
-                baseFrequency: 200,
-                Q: 1
-            }).connect(reverb);
+            filter = new Tone.AutoFilter({ frequency: 800, octaves: 4, baseFrequency: 200, Q: 1 }).connect(reverb);
             
             // Create tambura drone (constant G note)
-            tamburaDrone = new Tone.Oscillator({
-                type: "sine",
-                frequency: "G3",
-                volume: -15
-            }).connect(reverb);
+            tamburaDrone = new Tone.Oscillator({ type: "sine", frequency: "G3", volume: -15 }).connect(reverb);
             tamburaDrone.start();
             
             // Create Moog-inspired pad synth
             moogPad = new Tone.PolySynth({
-                oscillator: {
-                    type: "sawtooth"
-                },
-                envelope: {
-                    attack: 2,
-                    decay: 1,
-                    sustain: 4,
-                    release: 4
-                },
+                oscillator: { type: "sawtooth" },
+                envelope: { attack: 2, decay: 1, sustain: 4, release: 4 },
                 volume: -20
             }).connect(filter);
             
             // Create piano with heavy reverb
             piano = new Tone.PolySynth({
-                oscillator: {
-                    type: "sine"
-                },
-                envelope: {
-                    attack: 0.01,
-                    decay: 1,
-                    sustain: 1,
-                    release: 3
-                },
+                oscillator: { type: "sine" },
+                envelope: { attack: 0.01, decay: 1, sustain: 1, release: 3 },
                 volume: -18
             }).connect(reverb);
             
             // Create flute-like synth
             fluteSynth = new Tone.PolySynth({
-                oscillator: {
-                    type: "triangle"
-                },
-                envelope: {
-                    attack: 0.5,
-                    decay: 0.5,
-                    sustain: 2,
-                    release: 2
-                },
+                oscillator: { type: "triangle" },
+                envelope: { attack: 0.5, decay: 0.5, sustain: 2, release: 2 },
                 vibratoAmount: 0.2,
                 vibratoRate: 2,
                 volume: -16
@@ -1472,12 +1379,12 @@
             setInterval(() => {
                 if (audioEnabled && audioStarted) {
                     const level = meter.getValue();
-                    const normalizedLevel = Math.max(0, Math.min(1, level / -30)); // Normalize between 0 and 1
+                    // Normalize level to a 0-1 range, considering meter gives dB values
+                    const normalizedLevel = (level + 60) / 60; 
                     
-                    // Update each bar with a random variation based on the level
-                    visualizerBars.forEach((bar, index) => {
-                        const randomFactor = 0.7 + Math.random() * 0.3;
-                        const height = 5 + (normalizedLevel * 50 * randomFactor);
+                    visualizerBars.forEach((bar) => {
+                        const randomFactor = 0.5 + Math.random() * 0.5;
+                        const height = Math.max(2, normalizedLevel * 50 * randomFactor);
                         bar.style.height = `${height}px`;
                     });
                 }
@@ -1506,7 +1413,7 @@
                 if (currentChordIndex % 4 === 0) {
                     playFluteMelody(time + 4);
                 }
-            }, 16, "0");
+            }, "2m", "0");
             
             // Start the transport
             Tone.Transport.start();
@@ -1522,7 +1429,7 @@
             };
             
             const notes = chordNotes[chord];
-            moogPad.triggerAttackRelease(notes, '8n');
+            moogPad.triggerAttackRelease(notes, '1m');
             
             // Slowly automate the filter frequency
             filter.frequency.linearRampTo(200 + Math.random() * 600, 8);
@@ -1530,11 +1437,7 @@
         
         // Play a sparse piano melody
         function playPianoMelody(time) {
-            const dorianScale = ['A3', 'B3', 'C4', 'D4', 'E4', 'F#4', 'G4', 'A4'];
-            const phrygianScale = ['E3', 'F3', 'G3', 'A3', 'B3', 'C4', 'D4', 'E4'];
-            
-            // Choose a random scale
-            const scale = Math.random() > 0.5 ? dorianScale : phrygianScale;
+            const scale = ['A3', 'B3', 'C4', 'D4', 'E4', 'F#4', 'G4', 'A4'];
             
             // Play a simple melody with random notes from the scale
             for (let i = 0; i < 4; i++) {
@@ -1548,12 +1451,8 @@
         
         // Play a flute-like melody
         function playFluteMelody(time) {
-            const dorianScale = ['A4', 'B4', 'C5', 'D5', 'E5', 'F#5', 'G5', 'A5'];
-            const phrygianScale = ['E4', 'F4', 'G4', 'A4', 'B4', 'C5', 'D5', 'E5'];
-            
-            // Choose a random scale
-            const scale = Math.random() > 0.5 ? dorianScale : phrygianScale;
-            
+            const scale = ['A4', 'B4', 'C5', 'D5', 'E5', 'F#5', 'G5', 'A5'];
+
             // Play long, sustained notes
             for (let i = 0; i < 3; i++) {
                 const noteIndex = Math.floor(Math.random() * scale.length);
@@ -1563,6 +1462,8 @@
             }
         }
         
+        // --- UI & EVENT HANDLING ---
+
         // Handle window resize
         function onWindowResize() {
             camera.aspect = window.innerWidth / window.innerHeight;
@@ -1570,22 +1471,17 @@
             renderer.setSize(window.innerWidth, window.innerHeight);
         }
         
-        // Handle mouse click
+        // Handle mouse click on 3D objects
         function onMouseClick(event) {
-            // Calculate mouse position in normalized device coordinates
-            const rect = renderer.domElement.getBoundingClientRect();
-            mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-            mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-            
             raycaster.setFromCamera(mouse, camera);
             
-            // Create an array of all objects we want to test for intersection
-            const objects = [atlasObject, earth, venus, mars, jupiter];
-            const intersects = raycaster.intersectObjects(objects);
+            const objects = [atlasObject, earth, venus, mars, jupiter, sun];
+            const intersects = raycaster.intersectObjects(objects, true); // true for recursive
             
             if (intersects.length > 0) {
                 const object = intersects[0].object;
-                showObjectInfo(object);
+                const rootObject = object.userData.name ? object : object.parent;
+                showObjectInfo(rootObject);
                 
                 // Play a sound effect when clicking on objects
                 if (audioEnabled && audioStarted) {
@@ -1596,88 +1492,89 @@
             }
         }
         
-        // Handle mouse move
+        // Handle mouse move for tooltips
         function onMouseMove(event) {
-            // Calculate mouse position in normalized device coordinates
             const rect = renderer.domElement.getBoundingClientRect();
             mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
             mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
             
             raycaster.setFromCamera(mouse, camera);
             
-            // Create an array of all objects we want to test for intersection
-            const objects = [atlasObject, earth, venus, mars, jupiter];
-            const intersects = raycaster.intersectObjects(objects);
+            const objects = [atlasObject, earth, venus, mars, jupiter, sun];
+            const intersects = raycaster.intersectObjects(objects, true);
             
             const tooltip = document.getElementById('tooltip');
             
             if (intersects.length > 0) {
                 const object = intersects[0].object;
-                tooltip.style.display = 'block';
-                tooltip.style.left = `${event.clientX + 10}px`;
-                tooltip.style.top = `${event.clientY + 10}px`;
-                tooltip.innerHTML = `<strong>${object.userData.name}</strong>`;
+                const rootObject = object.userData.name ? object : object.parent;
+
+                tooltip.classList.add('active');
+                tooltip.style.left = `${event.clientX + 15}px`;
+                tooltip.style.top = `${event.clientY + 15}px`;
+                tooltip.innerHTML = `<strong>${rootObject.userData.name}</strong>`;
                 
-                // Change cursor
                 renderer.domElement.style.cursor = 'pointer';
             } else {
-                tooltip.style.display = 'none';
+                tooltip.classList.remove('active');
                 renderer.domElement.style.cursor = 'default';
             }
         }
         
-        // Show object information
+        // Show a temporary info display for clicked objects
         function showObjectInfo(object) {
+            // Remove any existing temporary info displays
+            document.querySelectorAll('.temp-info-display').forEach(el => el.remove());
+
             const name = object.userData.name;
             let info = '';
             
             switch(name) {
                 case '3I/ATLAS':
-                    info = 'Interstellar object with unusual retrograde orbit. Exhibits non-gravitational acceleration and no cometary activity. Approaching inner solar system.';
+                    info = 'Interstellar object with a highly hyperbolic trajectory. Originates from the Milky Way\'s thick disk.';
                     break;
                 case 'Earth':
-                    info = 'Third planet from the Sun. Potential target of 3I/ATLAS according to some hypotheses.';
+                    info = 'Third planet from the Sun. Closest approach by 3I/ATLAS on 19 December 2025.';
                     break;
                 case 'Venus':
-                    info = 'Second planet from the Sun. 3I/ATLAS will approach within 0.65 au.';
+                    info = 'Second planet from the Sun. 3I/ATLAS will approach within 0.65 AU.';
                     break;
                 case 'Mars':
-                    info = 'Fourth planet from the Sun. 3I/ATLAS will approach within 0.19 au.';
+                    info = 'Fourth planet from the Sun. 3I/ATLAS will approach within 0.19 AU.';
                     break;
                 case 'Jupiter':
-                    info = 'Fifth planet from the Sun. 3I/ATLAS may use Jupiter for a gravity assist.';
+                    info = 'Fifth planet from the Sun. The gravitational giant of our solar system.';
+                    break;
+                case 'Sun':
+                    info = 'The star at the center of the Solar System.';
                     break;
             }
             
-            // Create a temporary info display
             const infoDisplay = document.createElement('div');
-            infoDisplay.className = 'info-tooltip active';
+            infoDisplay.className = 'info-tooltip active temp-info-display'; // Added a temp class for removal
             infoDisplay.style.left = '50%';
             infoDisplay.style.top = '50%';
             infoDisplay.style.transform = 'translate(-50%, -50%)';
             infoDisplay.style.maxWidth = '400px';
-            infoDisplay.innerHTML = `<h4>${name}</h4><p>${info}</p>`;
+            infoDisplay.style.pointerEvents = 'auto'; // Make it clickable to close
+            infoDisplay.innerHTML = `<h4>${name}</h4><p>${info}</p><p style="font-size:0.7rem; opacity:0.7; text-align:center; margin-top:10px;">Click to dismiss</p>`;
             document.body.appendChild(infoDisplay);
             
-            // Remove after 5 seconds
+            infoDisplay.addEventListener('click', () => infoDisplay.remove());
+
             setTimeout(() => {
                 infoDisplay.remove();
             }, 5000);
         }
         
-        // Setup event listeners
+        // Setup event listeners for all UI controls
         function setupEventListeners() {
             console.log("Setting up event listeners...");
             
             // Toggle evidence panel
             document.getElementById('toggle-evidence').addEventListener('click', () => {
                 evidenceVisible = !evidenceVisible;
-                const panel = document.getElementById('evidence-panel');
-                if (evidenceVisible) {
-                    panel.style.transform = 'translateX(0)';
-                } else {
-                    panel.style.transform = 'translateX(320px)';
-                }
+                document.getElementById('evidence-panel').classList.toggle('active', evidenceVisible);
             });
             
             // Toggle audio
@@ -1686,14 +1583,10 @@
                 const btn = document.getElementById('toggle-audio');
                 btn.textContent = `AUDIO: ${audioEnabled ? 'ON' : 'OFF'}`;
                 
-                if (audioEnabled) {
-                    if (!audioStarted) {
-                        initAudio();
-                    } else {
-                        Tone.Destination.volume.rampTo(0, 0.1);
-                    }
+                if (audioEnabled && audioStarted) {
+                    Tone.Destination.volume.rampTo(0, 0.1);
                 } else {
-                    Tone.Destination.volume.rampTo(-100, 0.1);
+                    Tone.Destination.volume.rampTo(-Infinity, 0.1);
                 }
             });
             
@@ -1702,56 +1595,29 @@
                 document.getElementById('hypothesis-modal').classList.add('active');
             });
             
-            // Natural phenomenon hypothesis
+            // Hypothesis buttons
             document.getElementById('natural-btn').addEventListener('click', () => {
+                loadDetailContent('controversy');
                 document.getElementById('hypothesis-modal').classList.remove('active');
-                
-                // Show message
-                const message = document.createElement('div');
-                message.className = 'info-tooltip active';
-                message.style.left = '50%';
-                message.style.top = '50%';
-                message.style.transform = 'translate(-50%, -50%)';
-                message.style.maxWidth = '400px';
-                message.innerHTML = '<h4>NATURAL PHENOMENON</h4><p>3I/ATLAS is likely a rare interstellar comet or asteroid with unusual properties. Further observation is needed.</p>';
-                document.body.appendChild(message);
-                
-                setTimeout(() => {
-                    message.remove();
-                }, 5000);
+                document.getElementById('detail-modal').classList.add('active');
             });
-            
-            // Alien technology hypothesis
             document.getElementById('alien-btn').addEventListener('click', () => {
+                loadDetailContent('controversy');
                 document.getElementById('hypothesis-modal').classList.remove('active');
-                
-                // Show message
-                const message = document.createElement('div');
-                message.className = 'info-tooltip active';
-                message.style.left = '50%';
-                message.style.top = '50%';
-                message.style.transform = 'translate(-50%, -50%)';
-                message.style.maxWidth = '400px';
-                message.innerHTML = '<h4>ALIEN TECHNOLOGY</h4><p>3I/ATLAS exhibits characteristics consistent with artificial origin. Its trajectory and behavior suggest possible intelligent control.</p>';
-                document.body.appendChild(message);
-                
-                setTimeout(() => {
-                    message.remove();
-                }, 5000);
+                document.getElementById('detail-modal').classList.add('active');
             });
             
             // Reset view
             document.getElementById('reset-view').addEventListener('click', () => {
                 camera.position.set(0, 50, 100);
-                controls.reset();
+                controls.target.set(0, 0, 0);
+                controls.update();
             });
             
-            // Show detailed information panel
+            // Show detailed information panel (default view)
             document.getElementById('detail-btn').addEventListener('click', () => {
+                loadDetailContent('discovery'); // Load default content
                 document.getElementById('detail-modal').classList.add('active');
-                
-                // Load default content (discovery)
-                loadDetailContent('discovery');
             });
             
             // Close modal buttons
@@ -1762,108 +1628,50 @@
                 });
             });
             
-            // Evidence item clicks
+            // *** ENHANCEMENT: Evidence item clicks open the detail modal ***
             document.querySelectorAll('.evidence-item').forEach(item => {
                 item.addEventListener('click', () => {
                     const evidence = item.dataset.evidence;
-                    
-                    // Show evidence details
-                    const message = document.createElement('div');
-                    message.className = 'info-tooltip active';
-                    message.style.left = '50%';
-                    message.style.top = '50%';
-                    message.style.transform = 'translate(-50%, -50%)';
-                    message.style.maxWidth = '400px';
-                    
-                    switch(evidence) {
-                        case 'discovery':
-                            message.innerHTML = '<h4>DISCOVERY</h4><p>Discovered on 1 July 2025 by ATLAS survey in Chile. Initial observations suggested an interstellar trajectory.</p>';
-                            break;
-                        case 'orbit':
-                            message.innerHTML = '<h4>ORBITAL CHARACTERISTICS</h4><p>Hyperbolic trajectory with eccentricity of 6.141. Extremely high speed of 58 km/s relative to the Sun.</p>';
-                            break;
-                        case 'physical':
-                            message.innerHTML = '<h4>PHYSICAL PROPERTIES</h4><p>Diameter between 0.8-11 km, rotation period ~16 hours. Active comet with coma and tail.</p>';
-                            break;
-                        case 'composition':
-                            message.innerHTML = '<h4>COMPOSITION</h4><p>Water ice and silicate minerals detected in coma. Similar to D-type asteroids and comets.</p>';
-                            break;
-                        case 'activity':
-                            message.innerHTML = '<h4>COMETARY ACTIVITY</h4><p>Ejecting dust at 0.3-4.2 kg/s. Anti-tail indicates large dust particles.</p>';
-                            break;
-                        case 'approaches':
-                            message.innerHTML = '<h4>CLOSE APPROACHES</h4><p>Mars (0.19 AU), Venus (0.65 AU), Jupiter (0.36 AU). No threat to Earth.</p>';
-                            break;
-                        case 'origin':
-                            message.innerHTML = '<h4>ORIGIN</h4><p>From Milky Way\'s thick disk, 7-14 billion years old. Older than the Solar System.</p>';
-                            break;
-                        case 'controversy':
-                            message.innerHTML = '<h4>ALIEN TECH CONTROVERSY</h4><p>Speculation about artificial origin vs. natural comet. Overwhelming scientific consensus supports natural origin.</p>';
-                            break;
-                    }
-                    
-                    document.body.appendChild(message);
-                    
-                    setTimeout(() => {
-                        message.remove();
-                    }, 5000);
+                    loadDetailContent(evidence);
+                    document.getElementById('detail-modal').classList.add('active');
                 });
             });
             
-            // Timeline points
+            // *** ENHANCEMENT: Timeline points now set the simulation date ***
             document.querySelectorAll('.timeline-point').forEach(point => {
                 point.addEventListener('click', () => {
-                    // Remove active class from all points
+                    simulationPaused = true; // Pause animation briefly for update
                     document.querySelectorAll('.timeline-point').forEach(p => p.classList.remove('active'));
-                    
-                    // Add active class to clicked point
                     point.classList.add('active');
                     
-                    // Show event information
-                    const date = point.dataset.date;
-                    const event = point.dataset.event;
-                    
-                    // Create a temporary info display
-                    const infoDisplay = document.createElement('div');
-                    infoDisplay.className = 'info-tooltip active';
-                    infoDisplay.style.left = '50%';
-                    infoDisplay.style.top = '50%';
-                    infoDisplay.style.transform = 'translate(-50%, -50%)';
-                    infoDisplay.style.maxWidth = '400px';
-                    infoDisplay.innerHTML = `<h4>${event}</h4><p>Date: ${date}</p>`;
-                    document.body.appendChild(infoDisplay);
-                    
-                    // Remove after 5 seconds
-                    setTimeout(() => {
-                        infoDisplay.remove();
-                    }, 5000);
+                    const dateStr = point.dataset.date;
+                    setDate(dateStr);
+
+                    // Show event info
+                    const eventName = point.dataset.event;
+                    showObjectInfo({ userData: { name: eventName, info: `Date: ${dateStr}` } });
+
+                    setTimeout(() => simulationPaused = false, 100); // Resume after a moment
                 });
             });
-            
-            // Initialize audio on first user interaction
-            document.addEventListener('click', function initAudioOnInteraction() {
-                if (!audioStarted) {
-                    initAudio();
-                    document.removeEventListener('click', initAudioOnInteraction);
-                }
-            }, { once: true });
             
             console.log("Event listeners set up");
         }
         
-        // Load detailed content
+        // Load detailed content into the modal
         function loadDetailContent(topic) {
             const detailContent = document.getElementById('detail-content');
+            const modalTitle = document.getElementById('detail-modal-title');
             const info = atlasInfo[topic];
             
             if (info) {
+                modalTitle.textContent = info.title;
                 detailContent.innerHTML = info.content;
                 
-                // Add links section if available
                 if (info.links && info.links.length > 0) {
                     const linksSection = document.createElement('div');
                     linksSection.className = 'detail-links';
-                    linksSection.innerHTML = '<h3>External Links</h3>';
+                    linksSection.innerHTML = '<h3>External Links & Sources</h3>';
                     
                     info.links.forEach(link => {
                         const linkElement = document.createElement('a');
@@ -1878,147 +1686,98 @@
             }
         }
         
-        // Update countdown timer
-        function updateCountdown() {
+        // --- SIMULATION & ANIMATION ---
+
+        // Set the simulation to a specific date
+        function setDate(dateString) {
+            const targetDate = new Date(dateString);
+            const endDate = new Date('2025-12-19'); // Earth approach date
+            const startDate = new Date('2025-05-21'); // Precovery date
+            
+            const totalDuration = endDate.getTime() - startDate.getTime();
+            const timeSinceStart = targetDate.getTime() - startDate.getTime();
+
+            // Update days remaining counter
+            const msPerDay = 1000 * 60 * 60 * 24;
+            daysRemaining = Math.round((endDate.getTime() - targetDate.getTime()) / msPerDay);
+            
+            // Set the simulation time to match the date
+            simulationTime = (timeSinceStart / totalDuration) * (timeStep * 212); // Map date range to simulation time
+
+            // Update UI
+            updateCountdown(true); // Force update
+            updateTimelineProgress();
+            updateAllPositions(); // Immediately update 3D object positions
+        }
+
+        // Update all celestial body positions based on the current simulationTime
+        function updateAllPositions() {
+             if (!earth) return; // Don't run if scene not ready
+
+            // Update planets
+            [earth, venus, mars, jupiter].forEach(planet => {
+                const angle = planet.userData.startAngle + simulationTime * planet.userData.speed * 0.00001;
+                planet.position.x = Math.cos(angle) * planet.userData.distance;
+                planet.position.z = Math.sin(angle) * planet.userData.distance;
+                planet.rotation.y += 0.005;
+            });
+
+            // Update 3I/ATLAS along its path
+            const totalDuration = timeStep * 212; // Corresponds to total days in timeline
+            let progress = (simulationTime % (totalDuration * 1.2)) / totalDuration; // Loop the path
+            if (progress > 1) progress = 1; // Clamp at the end for this simple model
+
+            atlasObject.userData.path.getPointAt(progress, atlasObject.position);
+            atlasObject.rotation.x += atlasObject.userData.rotationSpeed;
+            atlasObject.rotation.y += atlasObject.userData.rotationSpeed * 0.7;
+        }
+
+        // Update countdown timer UI
+        function updateCountdown(forceUpdate = false) {
             const countdownElement = document.getElementById('countdown');
             const daysElement = document.getElementById('days');
             
-            // Decrease days remaining every 5 seconds
-            if (Date.now() % 5000 < 16) {
-                daysRemaining--;
-                daysElement.textContent = daysRemaining;
-                
-                // Add warning class when less than 30 days
-                if (daysRemaining < 30) {
-                    countdownElement.classList.add('warning');
-                } else {
-                    countdownElement.classList.remove('warning');
-                }
-                
-                // Reset when reaching 0
-                if (daysRemaining <= 0) {
-                    daysRemaining = 150;
-                }
+            if (forceUpdate) {
+                 daysElement.textContent = Math.max(0, daysRemaining);
+            } else {
+                // Decrease days remaining based on simulation time
+                const dayDecrement = (timeStep / 1000) / 5; // Corresponds to 1 day every 5 real seconds
+                daysRemaining -= dayDecrement;
+                daysElement.textContent = Math.max(0, Math.floor(daysRemaining));
+            }
+           
+            if (daysRemaining < 30) {
+                countdownElement.classList.add('warning');
+            } else {
+                countdownElement.classList.remove('warning');
             }
         }
         
-        // Update timeline progress
+        // Update timeline progress bar
         function updateTimelineProgress() {
             const progress = document.getElementById('timeline-progress');
-            const totalDays = 150;
-            const daysPassed = 150 - daysRemaining;
+            const totalDays = 212; // From May 21 to Dec 19
+            const daysPassed = totalDays - Math.max(0, daysRemaining);
             const progressPercentage = (daysPassed / totalDays) * 100;
             
-            progress.style.width = `${progressPercentage}%`;
+            progress.style.width = `${Math.min(100, progressPercentage)}%`;
         }
         
-        // Animation loop
-        function animate() {
+        // Main animation loop
+        function animate(timestamp) {
             animationId = requestAnimationFrame(animate);
             
-            // Update controls
-            if (controls) {
-                controls.update();
-            }
+            if (simulationPaused || !renderer) return;
+
+            // Update simulation time
+            simulationTime += timeStep;
+
+            // Update 3D elements
+            controls.update();
+            updateAllPositions();
             
-            // Rotate planets
-            if (earth) {
-                earth.rotation.y += 0.01;
-                const earthAngle = Date.now() * earth.userData.speed * 0.001;
-                earth.position.x = Math.cos(earthAngle) * earth.userData.distance;
-                earth.position.z = Math.sin(earthAngle) * earth.userData.distance;
-            }
-            
-            if (venus) {
-                venus.rotation.y += 0.005;
-                const venusAngle = Date.now() * venus.userData.speed * 0.001;
-                venus.position.x = Math.cos(venusAngle) * venus.userData.distance;
-                venus.position.z = Math.sin(venusAngle) * venus.userData.distance;
-            }
-            
-            if (mars) {
-                mars.rotation.y += 0.008;
-                const marsAngle = Date.now() * mars.userData.speed * 0.001;
-                mars.position.x = Math.cos(marsAngle) * mars.userData.distance;
-                mars.position.z = Math.sin(marsAngle) * mars.userData.distance;
-            }
-            
-            if (jupiter) {
-                jupiter.rotation.y += 0.02;
-                const jupiterAngle = Date.now() * jupiter.userData.speed * 0.001;
-                jupiter.position.x = Math.cos(jupiterAngle) * jupiter.userData.distance;
-                jupiter.position.z = Math.sin(jupiterAngle) * jupiter.userData.distance;
-            }
-            
-            // Move 3I/ATLAS
-            if (atlasObject) {
-                atlasObject.rotation.x += atlasObject.userData.rotationSpeed;
-                atlasObject.rotation.y += atlasObject.userData.rotationSpeed * 0.7;
-                
-                if (atlasObject.userData.approaching) {
-                    // Move towards the sun
-                    atlasObject.position.x += atlasObject.userData.speed;
-                    atlasObject.position.y -= atlasObject.userData.speed * 0.1;
-                    
-                    // Update trail
-                    if (atlasOrbit && atlasOrbit.geometry && atlasOrbit.geometry.attributes.position) {
-                        const positions = atlasOrbit.geometry.attributes.position.array;
-                        for (let i = positions.length - 3; i > 2; i -= 3) {
-                            positions[i] = positions[i - 3];
-                            positions[i + 1] = positions[i - 2];
-                            positions[i + 2] = positions[i - 1];
-                        }
-                        
-                        positions[0] = atlasObject.position.x;
-                        positions[1] = atlasObject.position.y;
-                        positions[2] = atlasObject.position.z;
-                        
-                        atlasOrbit.geometry.attributes.position.needsUpdate = true;
-                    }
-                    
-                    // Check if close to sun
-                    const distanceToSun = atlasObject.position.distanceTo(sun.position);
-                    if (distanceToSun < 20) {
-                        // Perform "Oberth maneuver" - change direction
-                        atlasObject.userData.approaching = false;
-                        atlasObject.userData.speed *= 0.5;
-                        
-                        // Flash effect
-                        const flash = new THREE.PointLight(0xffffff, 5, 100);
-                        flash.position.copy(atlasObject.position);
-                        scene.add(flash);
-                        
-                        setTimeout(() => {
-                            scene.remove(flash);
-                        }, 500);
-                    }
-                } else {
-                    // Move away from sun
-                    atlasObject.position.x += atlasObject.userData.speed;
-                    atlasObject.position.y += atlasObject.userData.speed * 0.2;
-                    
-                    // Update trail
-                    if (atlasOrbit && atlasOrbit.geometry && atlasOrbit.geometry.attributes.position) {
-                        const positions = atlasOrbit.geometry.attributes.position.array;
-                        for (let i = positions.length - 3; i > 2; i -= 3) {
-                            positions[i] = positions[i - 3];
-                            positions[i + 1] = positions[i - 2];
-                            positions[i + 2] = positions[i - 1];
-                        }
-                        
-                        positions[0] = atlasObject.position.x;
-                        positions[1] = atlasObject.position.y;
-                        positions[2] = atlasObject.position.z;
-                        
-                        atlasOrbit.geometry.attributes.position.needsUpdate = true;
-                    }
-                }
-            }
-            
-            // Update countdown
+            // Update UI elements
             updateCountdown();
-            
-            // Update timeline progress
             updateTimelineProgress();
             
             // Render the scene
